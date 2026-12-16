@@ -1,0 +1,233 @@
+# UNIQUE — Black Friday Demo Script (SE, 25 min)
+
+Built on the boot camp deck *"SE Boot Camp – Delivering an Effective Snowflake Demo"*:
+- **SE focus is David** (Sr Mgr Data Architect, ex-Databricks), with a **custom curated demo of about 25 minutes**, tied to UNIQUE's current-state pains.
+- **The AE (Alex focus) presents Snowflake Intelligence for about 10 minutes.** This script hands off to them; it doesn't do their part.
+- Every scene uses **Tell → Show → Tell**: here's the cake, let's bake it, here's the cake we baked.
+- Keep it high-level until someone asks to go deeper. No dead air. Show more than code.
+
+**Story spine: "The 72 hours that make UNIQUE's year."** Black Friday at 2:00 AM: the doorbusters go live and three things break. Each scene fixes one of them.
+
+### How you're measured → where it happens
+
+| Criterion | Where in the script |
+|---|---|
+| Well-articulated, practiced, passion and conviction | Opening and close learned word for word; three "big numbers" to slow down on |
+| Features and advantages, no feature dumping | One capability per scene, always told as *pain → what changes → what it's worth*. Everything else goes in **Hold back** |
+| Conversation, not lecture | Each scene opens with an **[ASK]** and ends with a check-in. Discovery continues throughout |
+| Storytelling, relevant, reinforces key points | A 2 AM narrative in UNIQUE's words; the closing Tell in each scene repeats the point |
+| 5P objection handling | Section 5: Pause → Paraphrase → Probe → Provide → Proof |
+
+Legend: **[TELL]** say before · **[SHOW]** on screen · **[TELL-BACK]** recap after · **[ASK]** question, then stop talking · **[FILL]** line for a running step (no dead air)
+
+---
+
+## 0. Setup (T-30 min)
+
+```sql
+USE ROLE UNIQUE_ADMIN;
+ALTER TASK UNIQUE_DB.CORE.BF_LIVE_FEED RESUME;        -- live orders every 10 s (costs credits: suspend right after)
+ALTER WAREHOUSE UNIQUE_BI_WH RESUME IF SUSPENDED;     -- pre-warm
+```
+- [ ] VPN on (GlobalProtect). Demo account access needs it.
+- [ ] Tab 1: Streamlit app, **Black Friday** tab: https://app.snowflake.com/SFSEEUROPE/jvo_demo/#/streamlit-apps/UNIQUE_DB.MARKETING.UNIQUE_MARKETING_360. Check that "Live now" ticks.
+- [ ] Tab 2: worksheet with the grouped SQL blocks below, in order (group your SQL so nobody watches you type).
+- [ ] Tab 3: **Admin → Warehouses → UNIQUE_BI_WH** to watch clusters.
+- [ ] Terminal in `unique_demo/`: `python bf_load_test.py 32 60` (sf_onboarding env).
+- [ ] Fill in **[customize]** with Alex's and David's exact words from discovery and the TDD.
+- [ ] One real retail **[reference]** from Compass/Glean for the Proof steps. Don't invent one.
+- [ ] Agree the hand-off line with your AE.
+- **Right after:** `ALTER TASK UNIQUE_DB.CORE.BF_LIVE_FEED SUSPEND;`
+
+Say once, early: *"This runs on synthetic data shaped like UNIQUE. It shows how the platform behaves, not a benchmark. The POC is where we prove it on your data."*
+
+---
+
+## 1. Opening — TELL the whole cake (2 min)
+
+**[TELL]**
+> "David, in our deep dive you told me [customize: e.g. *'Black Friday is the weekend we can't get wrong, and the platform is what we worry about.'*]. So I won't give you a product tour. I'll replay one night: **Black Friday, 2:00 AM.** The doorbusters go live and traffic is **17 times** a normal hour. Three things break: the dashboards crawl when 500 people open them, you're steering on last night's batch, and on Monday nobody can say if the promotions made money.
+>
+> In the next 25 minutes I'll fix those three, on one platform, and you can push back whenever you like."
+
+**[ASK]** *"Of those three, which one cost you the most last year?"*
+→ **Re-order Scenes 2–4 to match the answer.** Tell them you're doing it: *"Then let's start there."*
+
+---
+
+## 2. Scene 1 — Raw Black Friday traffic, usable in minutes (4 min)
+*Pain: JSON clickstream unusable by analysts; marts built as workarounds.* Rubric: semi-structured data/VARIANT, Dynamic Tables, DAG.
+
+**[ASK]** *"David, when the web team adds a field to the clickstream, how long until an analyst can use it?"*
+
+**[TELL]** *"I'll show you the raw feed exactly as it lands, then the pipeline that makes it business-ready, with no ETL code."*
+
+**[SHOW]**
+```sql
+SELECT V FROM UNIQUE_DB.RAW.CLICKSTREAM_RAW LIMIT 5;
+SELECT V:device.type::STRING DEVICE, V:campaign::STRING CAMPAIGN, COUNT(*) EVENTS
+FROM UNIQUE_DB.RAW.CLICKSTREAM_RAW GROUP BY ALL ORDER BY EVENTS DESC LIMIT 8;
+```
+Then Snowsight → `UNIQUE_DB.CORE.DT_CLICKS` → **Graph** tab (the DAG: raw → clicks / sales lines → Customer 360).
+
+**[TELL-BACK]**
+> "That's 2.2 million events of raw JSON, queried with plain SQL and no schema up front. On Black Friday the peak hour hit about **107,000 events against 6,000 normally**. The pipeline behind it is three SQL statements that Snowflake keeps up to date. Your SQL Server marts become a declared table, not a nightly job someone looks after."
+
+**Check-in:** *"Is that where your team loses time today?"*
+**Hold back:** incremental refresh internals, Snowpipe Streaming, external stages (mention only if asked: *"it lands the same way from your Azure storage"*).
+
+---
+
+## 3. Scene 2 — "We see it now, not tomorrow": freshness on demand (5 min)
+*Pain: overnight batch only.* Rubric: Dynamic Tables, warehouses and settings.
+
+**[ASK]** *"On Black Friday last year, when did you see Friday's numbers?"* (If "Saturday morning": pause and let it land. That's the turning point of the story.)
+
+**[TELL]** *"Two things: a live view of what's happening in seconds, and how you turn the whole pipeline up for the weekend and back down after."*
+
+**[SHOW]** App → **Live now (refreshes every 10 s)**. Watch the counter tick once.
+Then worksheet (`sql/09_bf_peak_live.sql` step 1):
+```sql
+ALTER DYNAMIC TABLE UNIQUE_DB.CORE.DT_SALES_LINES SET TARGET_LAG = '1 minute';
+ALTER DYNAMIC TABLE UNIQUE_DB.CORE.DT_CLICKS      SET TARGET_LAG = '1 minute';
+SHOW DYNAMIC TABLES IN DATABASE UNIQUE_DB;
+```
+**[TELL-BACK]**
+> "Orders landing every ten seconds, on your war-room screen. And the full analytics pipeline went from hourly to one minute with one line: no re-engineering, no new cluster. On Tuesday you set it back, so you pay for peak freshness on peak days only."
+
+**Check-in:** *"If you'd seen that at 2 AM, what would you have done differently?"* → **Write the answer down. You'll use it in the close.**
+**Hold back:** refresh modes, 1-minute minimum lag (if David asks for real-time: *"the live panel reads the tables directly; Dynamic Tables cover the analytics layer down to one minute"*).
+
+---
+
+## 4. Scene 3 — The 2:00 AM peak doesn't knock it over (6 min)
+*Pain: 500 Power BI users, slow under concurrency, business-impacting outages.* Rubric: virtual warehouses, resource monitors and budgets, UNDROP.
+
+**[TELL]** *"Now the villain. 2 AM: everyone opens the dashboard at the same moment. I'll throw 32 analysts at it at once, and you watch the warehouse."*
+
+**[SHOW]** Terminal: `python bf_load_test.py 32 60`, then switch to the warehouse tab.
+
+**[FILL]** (60 s of running, so no dead air)
+> *"While that runs: David, how do you size the platform for Black Friday today? Do you buy for the peak and carry it all year?"*
+> (If he's quiet:) *"Notice the pipelines are on a separate warehouse, UNIQUE_ETL_WH. Your analysts' rush can't slow your loads, and your loads can't slow the dashboards."*
+
+**[TELL-BACK]** (as it goes 1 → 3 clusters)
+> "It added clusters on its own, from one to three. It ran **about 3,000 queries in a minute, roughly 50 a second, with zero errors and nothing queued**, and a median around 400 ms on the smallest size. When the rush ends it shrinks back by itself. You pay for the peak while it happens, by the second."
+
+**[SHOW]** (30 s) Resource monitor `UNIQUE_RM`: 30 credits, notify at 80%, suspend at 100%.
+> *"And this is the guardrail your finance team will ask about: a hard limit, so the bill can't run away."*
+
+**Outage moment (60 s, if outages came up in discovery):**
+```sql
+DROP TABLE UNIQUE_DB.MARKETING.CUSTOMER_RFM;  SELECT 'oops';
+UNDROP TABLE UNIQUE_DB.MARKETING.CUSTOMER_RFM;  SELECT COUNT(*) FROM UNIQUE_DB.MARKETING.CUSTOMER_RFM;
+```
+> *"Someone drops a table at 3 AM. One command and it's back. That's your answer to the outage from four weeks ago."*
+
+**Check-in:** *"How does that compare to your last peak night?"*
+**Hold back:** scaling policies, query acceleration, cache.
+
+---
+
+## 5. Scene 4 — "Did it pay?": one governed answer, safe for 500 people (5 min)
+*Pain: the Monday argument about promos; competitor breach in the news; low data maturity.* Rubric: AISQL, RBAC, tags, masking, row access, data quality, Streamlit.
+
+**[ASK]** *"After Black Friday, how long does it take marketing and finance to agree on whether the doorbusters worked?"*
+
+**[TELL]** *"Here's the answer on one screen, and then why you can safely hand that screen to 500 people."*
+
+**[SHOW]** App → **Did the promos pay?**
+**[TELL-BACK]**
+> "Doorbusters gave away **50%** and kept a **10% margin**. Loyalty early access gave away 20% and kept **44%**. Doorbusters bought volume and early access bought margin, and you have that on Monday morning."
+
+**[SHOW]** (governance, 90 s, grouped)
+```sql
+USE ROLE UNIQUE_MARKETING; USE SECONDARY ROLES NONE;
+SELECT EMAIL, PHONE FROM UNIQUE_DB.MARKETING.DT_CUSTOMER_360 LIMIT 3;          -- masked by tag
+USE ROLE UNIQUE_EU_MGR;
+SELECT REGION, COUNT(*) FROM UNIQUE_DB.MARKETING.V_SALES GROUP BY 1;           -- EUROPE only
+```
+> "Marketing sees `*****@example.com`. Your European manager sees Europe, including in this Black Friday dashboard. The rule is written once and every tool respects it, whether that's Power BI, VS Code or this app. After a breach in the news, that's what lets you open data up instead of locking it down."
+
+**Optional 20 s (AISQL):** App → **Voice of customer**: *"Reviews in French and Japanese, translated and classified with plain SQL functions."*
+**Hold back:** policy syntax, DMF details, Trust Center (only if security comes up), Snowpark (save it for David's objection).
+
+---
+
+## 6. Close and hand-off — TELL what we baked (3 min)
+
+**[TELL-BACK]** (replay the story, in their words)
+> "So back to 2 AM on Black Friday. You can see the traffic as it lands. You're steering on live numbers, not last night's batch. The platform grew with the rush, shrank after it, and stayed within budget. And on Monday you know which promotions made money, from data that's safe to share.
+>
+> David, you said [customize: their 'what would you have done differently' answer]. That's exactly what we'd prove in a POC."
+
+**[ASK]** *"What would you need to see on your own Black Friday week to be confident before next November?"*
+
+**Hand-off to AE:**
+> "And the next question is: what if Alex's team could just *ask* all of this in plain English? [AE name] will show you that with Snowflake Intelligence."
+
+**Next step (agree with your AE):** a POC with Accenture that replays last year's Black Friday week. Netezza workload sample, Power BI repointed, clickstream at peak, success criteria written together, then a security review.
+
+---
+
+## 7. Objections — the 5Ps
+
+**Pause → Paraphrase → Probe → Provide → Proof.** Don't get defensive. Close the loop: *"Does that address it, or is there more behind it?"*
+
+### A. David: "We know Spark and Databricks. Why not just do this there?"
+- **Pause.** Nod and breathe.
+- **Paraphrase.** "So you want to know if this is worth it when your team already has Spark skills they're good at."
+- **Probe.** "What do you most want to keep: the languages, the notebooks, the control?" / "Last Black Friday, where did the effort go: writing logic, or sizing and babysitting clusters?"
+- **Provide.** "Your engineers keep writing Python. Snowpark is DataFrame code that reads like PySpark and runs in the same engine as the SQL, with the same governance and no cluster to tune before the peak. You keep the skills and drop the infrastructure work."
+- **Proof.** `sql/06_snowpark.sql`: show `BUILD_RFM()` next to the PySpark equivalent (30 s), then point at the scale-out you just watched with nobody resizing anything, plus the **[reference]**. *"Would porting one of your Spark jobs side by side in the POC settle it?"*
+
+### B. "We're on Azure. Why not Microsoft Fabric?"
+- **Pause.**
+- **Paraphrase.** "So you want this to fit your Azure strategy, not add another platform to run."
+- **Probe.** "What matters most: staying in Azure, Power BI, or the commercial relationship?"
+- **Provide.** "Snowflake runs in Azure East US 2, your region. Power BI connects natively, so your 500 users keep their tool. What you add is the peak behavior you just saw and one governance model across all of it."
+- **Proof.** Be upfront: today's demo is on AWS. Same product and experience; it's a deployment choice. Use the **[reference]**. *"Shall we run the POC in your Azure region?"*
+
+### C. "Three clusters sounds expensive."
+- **Pause.**
+- **Paraphrase.** "So the concern is that keeping Black Friday up blows the budget."
+- **Probe.** "How do you pay for peak today? Are you sized for Black Friday all year?"
+- **Provide.** "The extra clusters exist only during the rush, billed per second, then shrink back on their own. Freshness works the same way: minutes for the weekend, hourly otherwise. And the resource monitor is a hard limit."
+- **Proof.** The burst just now, and the warehouse back on one cluster. Offer a sizing exercise (Basic/Moderate/Aggressive). **Don't quote prices live.**
+
+### D. "That's synthetic data. Real Black Friday is different."
+- **Pause.**
+- **Paraphrase.** "Fair. You want to know it holds at your volumes, not in a demo."
+- **Probe.** "What would 'real' mean to you: last year's peak hour, the whole week, Power BI on top?"
+- **Provide.** "Agreed, and that's why I said up front these aren't benchmarks. They show the behavior; the POC proves it at your scale."
+- **Proof.** Offer to replay last year's Black Friday week, with success criteria you write together, for example *peak-hour dashboards under X seconds with 500 concurrent users*.
+
+### E. "After that breach, I'm nervous about opening data to 500 people."
+- **Pause.**
+- **Paraphrase.** "So self-service only works if you can prove who sees what."
+- **Probe.** "What would your security team need to see to sign off?"
+- **Provide.** "Policies are defined once and enforced everywhere: SQL, BI, apps and AI. You just saw masking and row-level filtering live."
+- **Proof.** Re-run the `UNIQUE_EU_MGR` query. Offer a security review in the POC, and Trust Center if they want account-level posture.
+
+---
+
+## 8. Delivery notes (from the deck)
+
+- **Practice.** Run it twice end to end with a timer, ideally once with a teammate or mentor. Coaches can tell who rehearsed.
+- **Energy.** If you aren't excited, they won't be. Slow down on the three big numbers: **17x traffic**, **1 → 3 clusters, 0 errors**, **10% vs 44% margin**.
+- **Stay high-level** until David asks to go deeper. If he asks, go into the weeds; he's technical.
+- **Read the room.** *"Are we on track for what matters most to you?"* / *"You look intrigued. What jumps out?"*
+- **Bring a personal story.** One sentence from your own past about a peak night going wrong makes the story yours.
+- **If something breaks,** stay in the story. Recap what they've seen, switch to the app's precomputed charts, or use *"here's how you know this is a live demo"*.
+- **Costs.** These are real accounts. Suspend the live feed task right after, and keep warehouses XS.
+
+## 9. Self-check after rehearsal
+
+- [ ] Opened with *their* words and the 2 AM story, not a product
+- [ ] Re-ordered scenes based on "which cost you most?"
+- [ ] Every scene: Tell → Show → Tell-back, one capability, a business benefit, a check-in
+- [ ] No dead air during the load test
+- [ ] Customer talked at least 40% of the time
+- [ ] At least one objection handled with all 5 Ps, without getting defensive
+- [ ] Closed by replaying the story, with a POC ask and a clean hand-off to the AE
+- [ ] Feed task suspended

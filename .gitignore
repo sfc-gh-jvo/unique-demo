@@ -1,0 +1,17 @@
+# Streamlit build output and Python caches
+streamlit/output/
+__pycache__/
+*.pyc
+
+# Local environment and credentials (never commit)
+.venv/
+.env
+*.p8
+*.pem
+connections.toml
+config.toml
+
+# OS / editor noise
+.DS_Store
+.vscode/
+.idea/

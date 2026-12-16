@@ -1,0 +1,15 @@
+definition_version: 2
+entities:
+  unique_marketing_360:
+    type: streamlit
+    identifier:
+      name: UNIQUE_MARKETING_360
+      database: UNIQUE_DB
+      schema: MARKETING
+    title: "UNIQUE Marketing 360"
+    query_warehouse: UNIQUE_BI_WH
+    main_file: streamlit_app.py
+    stage: STREAMLIT_STAGE
+    artifacts:
+      - streamlit_app.py
+      - environment.yml
