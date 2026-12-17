@@ -22,7 +22,7 @@ st.caption("Next Retail phase one: one governed customer view for personalizatio
 seg = q("""SELECT SEGMENT, COUNT(*) CUSTOMERS, ROUND(SUM(SPEND_USD)) REVENUE,
            ROUND(AVG(BOND_LOYALTY_PROPENSITY),2) LOYALTY_PROPENSITY
            FROM UNIQUE_DB.MARKETING.DT_CUSTOMER_360 GROUP BY 1 ORDER BY 3 DESC""")
-tab5, tab0, tab1, tab2, tab3, tab4 = st.tabs(["Live ingestion", "Black Friday", "Segments", "Campaigns", "Voice of customer", "Ask your data"])
+tab0, tab1, tab2, tab3, tab4, tab5 = st.tabs(["Black Friday", "Segments", "Campaigns", "Voice of customer", "Ask your data", "Live ingestion"])
 
 
 @st.fragment(run_every="10s")

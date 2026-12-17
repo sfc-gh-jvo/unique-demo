@@ -22,6 +22,34 @@ Legend: **[TELL]** say before · **[SHOW]** on screen · **[TELL-BACK]** recap a
 
 ---
 
+## Run of show: deck + app + demo (25 min)
+
+Three windows, in this order: **Deck** (`deck/index.html`, fullscreen) · **App** (Streamlit, UNIQUE Marketing 360) · **Worksheet** (grouped SQL) plus the warehouse tab. Use the slides only as bookends and transitions; spend most of the time in the app and the worksheet. The detailed lines for each scene are in sections 1-6 below.
+
+| Time | Screen | What you do | Line to land |
+|---|---|---|---|
+| 0:00 | **Slide 1** Black Friday, 2:00 AM | Open with their words, set the night | *"I won't give you a product tour. I'll replay one night."* |
+| 1:00 | **Slide 2** What you told us | Point at 2-3 pains, not all six. **[ASK]** *"Which one cost you the most last year?"* | Re-order the scenes to their answer |
+| 2:30 | **Slide 3** Three things break | One sentence per card, pause on the punchline | *"The night that makes the year is the night the platform is least able to help."* |
+| 3:30 | **Slide 4** One governed platform | 30 s on Land → Refine → Serve → Use, then *"Let me show you."* | Leave the deck here |
+| 4:00 | **App: Live ingestion** (last tab) | Slider at 0, then drag to 1. Watch the rates and the pipeline lag change | *"Every source lands in one place, in seconds, not overnight."* Say it is **illustrative**: rates are simulated, the order count is real |
+| 6:00 | **Worksheet: Scene 1** | Raw JSON → landing-zone file → `COPY INTO` → DAG | *"4.7 million events, almost a million sessions, no schema up front."* |
+| 9:00 | **App: Black Friday → Live now** + `09` step 1 | Counter ticking every 10 s; switch the pipeline to 1 minute | *"Seconds for the war room, minutes for the pipeline, hourly the rest of the year."* |
+| 13:00 | **Terminal + warehouse tab: Scene 3** | `bf_load_test.py`, fill the 60 s with the sizing question | *"One to three clusters, 3,000 queries, zero errors - then it lets go."* |
+| 16:00 | **Worksheet: clicks meet orders** | The checkout query: 31% mobile vs 2% web at 2 AM | *"About 4,800 checkouts errored and never became an order."* **[ASK]** *"How would you have found that out last year?"* |
+| 18:00 | **App: "Did the promos pay?"** + masking/EU query | Doorbusters 10% vs early access 44%; then governance in 90 s | *"Doorbusters bought volume, early access bought margin - known on Monday."* |
+| 21:00 | **Slide 9** Prove it on your Black Friday | Walk the 4 POC steps. **[ASK]** *"What would you need to see?"* | Write their answer down |
+| 23:00 | **Slide 10** Three things to remember | Replay the 2 AM story in their words | *"Black Friday becomes a busy night, not an IT risk."* |
+| 24:00 | Hand-off | *"What if Alex's team could just ask all of this? [AE] will show you."* | AE starts Snowflake Intelligence |
+
+**Skip slides 5-8 live.** They repeat what the demo just proved. Keep them for the PDF/PPTX you send afterwards, or as a fallback if the demo breaks.
+
+**If you run long,** cut in this order: Live ingestion slider (keep 1 min), UNDROP, Voice of customer, Cortex Playground. Never cut the checkout query or the promo chart; those are the two moments that are about *their* money.
+
+**Live ingestion tab, say it straight:** *"This view is illustrative: the source rates are simulated so you can see the shape of a Black Friday ingest. The order counter underneath is real, and in the POC we'd wire your actual Kafka, Informatica and Oracle feeds."* Confirm those source names with Ben before the session.
+
+---
+
 ## 0. Setup (T-30 min)
 
 ```sql
