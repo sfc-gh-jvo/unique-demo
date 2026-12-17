@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="snowflake-source" content="cortex-agent-authored" />
+  <title>Black Friday, 2:00 AM - UNIQUE x Snowflake</title>
+  <script type="application/json" id="snowflake-report-metadata">
+  {"generated":"2026-12-16","intent":"Customer demo deck for UNIQUE: how Snowflake handles the Black Friday peak, live visibility, and promo ROI","sections":["Cover","What you told us","Three things break","Today vs tomorrow","See it as it lands","Live not tomorrow","The peak","Did the promos pay","POC","Three things to remember"]}
+  </script>
+  <style>
+    /* ═══════════════════════════════════════════════════════
+       SNOWFLAKE BRAND PALETTE
+       Source: official Snowflake Template Jan 2026, slide 12.
+       "Use only the Theme Colors in the pulldown palette and Medium Gray."
+         MIDNIGHT        #000000   Titles
+         MID-BLUE        #11567F   Subheads and body copy / dark surfaces
+         SNOWFLAKE BLUE  #29B5E8   Accent and sections
+         MEDIUM GRAY     #5B5B5B   Body copy
+       Secondary - use very sparingly:
+         STAR BLUE       #75CDD7   accent on dark Mid-Blue fills only
+       Contrast rules (template slide 17): Snowflake Blue text must be >= 28pt,
+       so it appears here only on large numerals and the cover accent.
+    ═══════════════════════════════════════════════════════ */
+    :root {
+      --midnight:       #000000;
+      --mid-blue:       #11567F;
+      --snowflake-blue: #29B5E8;
+      --medium-gray:    #5B5B5B;
+      --star-blue:      #75CDD7;
+      --surface:        #FFFFFF;
+      --surface-card:   #FAFBFC;
+      --surface-deck:   #F2F8FD;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden;
+      font-family: -apple-system, 'Segoe UI', Arial, sans-serif; }
+
+    /* ─── Shell ─────────────────────────────────── */
+    .deck  { position: relative; width: 100%; height: 100%; background: var(--surface-deck); }
+    .slide { position: absolute; inset: 0; z-index: 1; opacity: 0;
+             transition: opacity 0.45s ease; pointer-events: none; overflow: hidden; }
+    .slide.active { opacity: 1; pointer-events: auto; }
+
+    .slide-frame { position: fixed; inset: 1.5vh 1.5vw;
+      border: 1px solid rgba(11,37,64,0.1); border-radius: 6px;
+      pointer-events: none; z-index: 99; }
+
+    .nav-btn { position: fixed; top: 50%; transform: translateY(-50%);
+      z-index: 100; width: 44px; height: 44px; border-radius: 50%;
+      border: none; cursor: pointer; display: flex;
+      align-items: center; justify-content: center;
+      background: rgba(11,37,64,0.08); transition: background 0.2s; }
+    .nav-btn:hover { background: rgba(11,37,64,0.18); }
+    .nav-btn svg { width: 20px; height: 20px; }
+    .nav-prev { left: 18px; } .nav-next { right: 18px; }
+    .nav-btn.hidden { opacity: 0; pointer-events: none; }
+
+    .dots { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 8px; z-index: 100; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; border: none;
+      padding: 0; cursor: pointer; background: rgba(11,37,64,0.2);
+      transition: background 0.2s, transform 0.2s; }
+    .dot.active { background: var(--snowflake-blue); transform: scale(1.3); }
+
+    .slide-num { position: fixed; bottom: calc(2vh + 6px); left: calc(2vw + 6px);
+      font-size: clamp(11px, min(0.903vw, 1.605vh), 52px); font-weight: 500;
+      color: rgba(11,37,64,0.45); z-index: 100; letter-spacing: 0.04em; }
+
+    .fs-btn { position: fixed; bottom: 2.5vh; right: 2.5vw; z-index: 200;
+      width: clamp(34px, min(2.917vw, 5.185vh), 168px); height: clamp(34px, min(2.917vw, 5.185vh), 168px);
+      border-radius: 50%; border: 1px solid rgba(11,37,64,0.15);
+      background: rgba(255,255,255,0.85); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; }
+    .fs-btn svg { width: 55%; height: 55%; stroke: var(--mid-blue);
+      stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* ─── Content region ────────────────────────── */
+    .content-slide {
+      position: absolute; inset: 0; background: var(--surface);
+      display: flex; flex-direction: column;
+      padding: clamp(1.8rem, min(3.500vw, 6.222vh), 202px)
+               clamp(3.5rem, min(6.000vw, 10.667vh), 346px)
+               clamp(1.2rem, min(1.406vw, 2.500vh), 81px);
+    }
+    .content-slide::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background-image: radial-gradient(circle, rgba(41,181,232,0.08) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .content-slide > * { position: relative; }
+
+    .slide-title {
+      display: flex; align-items: stretch; gap: 1rem;
+      font-size: clamp(28px, min(3.056vw, 5.432vh), 176px); font-weight: 700;
+      color: var(--midnight); letter-spacing: -0.01em; line-height: 1.15;
+      margin-bottom: clamp(2.25rem, min(3.375vw, 6.000vh), 194px);
+    }
+    .slide-title::before {
+      content: ''; flex-shrink: 0; width: 4px;
+      background: var(--snowflake-blue); border-radius: 2px;
+    }
+    .slide-title .accent { color: var(--snowflake-blue); }
+    .slide-title:has(+ .slide-subtitle) {
+      margin-bottom: clamp(0.5rem, calc(2vh - 0.5rem), 1rem);
+    }
+    .slide-subtitle {
+      font-size: clamp(14px, min(1.319vw, 2.346vh), 76px); font-weight: 500;
+      color: var(--mid-blue); margin-top: 0;
+      margin-bottom: clamp(1.6rem, min(2.531vw, 4.500vh), 146px);
+      max-width: 92ch;
+    }
+
+    /* ─── Cover ─────────────────────────────────── */
+    .cover {
+      position: absolute; inset: 0; background: var(--surface);
+      display: flex; flex-direction: column; justify-content: center;
+      padding: clamp(2rem, min(5.000vw, 8.889vh), 288px) clamp(3.5rem, min(8.000vw, 14.222vh), 461px);
+    }
+    .cover::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background-image: radial-gradient(circle, rgba(41,181,232,0.09) 1px, transparent 1px);
+      background-size: 30px 30px;
+    }
+    .cover > * { position: relative; }
+    .cover-mark { display: flex; align-items: center; gap: 0.7rem;
+      margin-bottom: clamp(1.5rem, min(2.250vw, 4.000vh), 130px); }
+    .cover-mark svg { width: clamp(26px, min(2.361vw, 4.198vh), 136px); height: auto; }
+    .cover-mark span { font-size: clamp(12px, min(1.042vw, 1.852vh), 60px); font-weight: 700;
+      letter-spacing: 0.14em; color: var(--mid-blue); text-transform: uppercase; }
+    .cover-title {
+      font-size: clamp(40px, min(4.722vw, 8.395vh), 272px); font-weight: 800;
+      line-height: 1.05; letter-spacing: -0.02em; color: var(--midnight);
+      margin-bottom: clamp(1rem, min(1.406vw, 2.500vh), 81px);
+    }
+    .cover-title .accent { color: var(--snowflake-blue); }
+    .cover-subtitle {
+      font-size: clamp(16px, min(1.528vw, 2.716vh), 88px); font-weight: 500;
+      color: var(--mid-blue); line-height: 1.4; max-width: 44ch;
+    }
+    .cover-meta { margin-top: clamp(2rem, min(2.812vw, 5.000vh), 162px);
+      font-size: clamp(12px, min(0.972vw, 1.728vh), 56px); color: var(--medium-gray);
+      letter-spacing: 0.04em; }
+
+    /* ─── Safe Harbor ───────────────────────────── */
+    .sh-body { font-size: clamp(12px, min(0.972vw, 1.728vh), 56px); color: var(--medium-gray);
+      line-height: 1.5; max-width: 105ch; }
+    .sh-body p { margin-bottom: 0.8rem; }
+    .sh-body strong { color: var(--mid-blue); }
+
+    /* ─── Cards: generic 3-up grid ──────────────── */
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: clamp(0.8rem, min(1.500vw, 2.667vh), 86px); align-content: start; }
+
+    .card {
+      background: var(--surface-card); border-radius: 10px;
+      border: 1px solid rgba(41,181,232,0.12); border-top: 3px solid var(--snowflake-blue);
+      padding: clamp(1rem, min(1.238vw, 2.200vh), 71px) clamp(0.9rem, min(1.389vw, 2.469vh), 80px);
+      display: flex; flex-direction: column;
+    }
+    .card-tag { font-size: clamp(12px, min(0.903vw, 1.605vh), 52px); font-weight: 700;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--mid-blue); margin-bottom: 0.45rem; }
+    .card-name { font-size: clamp(15px, min(1.389vw, 2.469vh), 80px); font-weight: 700;
+      color: var(--midnight); line-height: 1.25; margin-bottom: 0.55rem; }
+    .card-role { font-size: clamp(13px, min(1.111vw, 1.975vh), 64px); font-weight: 700;
+      color: var(--mid-blue); line-height: 1.35; margin-bottom: 0.5rem; }
+    .card-desc { font-size: clamp(13px, min(1.111vw, 1.975vh), 64px); color: var(--medium-gray);
+      line-height: 1.5; }
+
+    /* Status pill - preview stage. Content-width, solid fill. */
+    .stage { display: inline-flex; align-self: flex-start;
+      padding: 3px 9px; border-radius: 999px;
+      font-size: clamp(12px, min(0.903vw, 1.605vh), 52px); font-weight: 700;
+      letter-spacing: 0.06em; margin-bottom: 0.7rem; }
+    .stage-ga  { background: var(--snowflake-blue); color: var(--midnight); }
+    .stage-pre { background: rgba(17,86,127,0.10); color: var(--mid-blue); }
+
+    /* Chip stack - content width, top aligned, reserved height for 4 chips. */
+    .chips { display: flex; flex-direction: column; gap: 5px;
+      margin-top: clamp(0.7rem, min(0.900vw, 1.600vh), 52px);
+      min-height: calc(4 * (clamp(12px, min(0.903vw, 1.605vh), 52px) * 1.35 + 12px) + 18px); }
+    .chip { align-self: flex-start; padding: 3px 9px; border-radius: 4px;
+      background: rgba(41,181,232,0.14); color: var(--mid-blue);
+      font-size: clamp(12px, min(0.903vw, 1.605vh), 52px); font-weight: 600; line-height: 1.35; }
+
+    /* ─── Punchline band ────────────────────────── */
+    .punch {
+      font-size: clamp(17px, min(1.944vw, 3.457vh), 112px); font-weight: 700;
+      color: #FFFFFF; line-height: 1.35;
+      padding: clamp(1.2rem, min(1.350vw, 2.400vh), 78px) clamp(1.5rem, min(2.778vw, 4.938vh), 160px);
+      background: linear-gradient(120deg, var(--midnight) 0%, var(--mid-blue) 100%);
+      border-radius: 8px; margin-top: clamp(1.5rem, min(1.687vw, 3.000vh), 97px);
+      box-shadow: 0 6px 24px rgba(11,37,64,0.18);
+    }
+    .punch .accent { color: var(--star-blue); }
+
+    /* ─── Slide 3: same question, different answers ─── */
+    .ask-grid { display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: clamp(0.8rem, min(1.500vw, 2.667vh), 86px); align-content: start; }
+    .ask-card { background: var(--surface-card); border-radius: 10px;
+      border: 1px solid rgba(41,181,232,0.12); border-left: 3px solid var(--snowflake-blue);
+      padding: clamp(1rem, min(1.238vw, 2.200vh), 71px) clamp(0.9rem, min(1.389vw, 2.469vh), 80px); }
+    .ask-who { font-size: clamp(13px, min(1.042vw, 1.852vh), 60px); font-weight: 700;
+      color: var(--mid-blue); margin-bottom: 0.3rem; }
+    .ask-q { font-size: clamp(13px, min(1.111vw, 1.975vh), 64px); color: var(--medium-gray);
+      line-height: 1.45; margin-bottom: 0.8rem; }
+    .ask-num { font-size: clamp(32px, min(3.889vw, 6.914vh), 224px); font-weight: 800;
+      color: var(--snowflake-blue); line-height: 1; margin-bottom: 0.35rem; }
+    .ask-src { font-size: clamp(12px, min(0.972vw, 1.728vh), 56px); color: var(--medium-gray); }
+
+    /* ─── Slide 5: flow ─────────────────────────── */
+    .flow { display: flex; align-items: stretch;
+      gap: clamp(0.5rem, min(1.100vw, 1.956vh), 63px); }
+    .flow-step { flex: 1; background: var(--surface-card); border-radius: 10px;
+      border: 1px solid rgba(41,181,232,0.12); border-top: 3px solid var(--snowflake-blue);
+      padding: clamp(0.9rem, min(1.125vw, 2.000vh), 65px) clamp(0.85rem, min(1.278vw, 2.272vh), 74px); }
+    .flow-step.lead { border-top-color: var(--mid-blue); }
+    .flow-order { font-size: clamp(12px, min(0.903vw, 1.605vh), 52px); font-weight: 700;
+      letter-spacing: 0.12em; color: var(--mid-blue); margin-bottom: 0.4rem; }
+    .flow-name { font-size: clamp(14px, min(1.250vw, 2.222vh), 72px); font-weight: 700;
+      color: var(--midnight); line-height: 1.25; margin-bottom: 0.45rem; }
+    .flow-desc { font-size: clamp(12px, min(1.042vw, 1.852vh), 60px); color: var(--medium-gray);
+      line-height: 1.5; }
+    .flow-connector { flex-shrink: 0; align-self: center;
+      font-size: clamp(16px, min(1.528vw, 2.716vh), 88px); font-weight: 700; color: var(--snowflake-blue); }
+
+    /* One per row rather than three across: the flow above is already a
+       four-across band, and a second horizontal grid under it reads as a
+       continuation of the steps instead of notes about them. */
+    .verb-row { display: flex; flex-direction: column;
+      gap: clamp(0.5rem, min(0.619vw, 1.100vh), 36px); margin-top: clamp(1rem, min(1.350vw, 2.400vh), 78px); }
+    .verb { background: #F2F8FD; border-radius: 10px;
+      border-left: 3px solid var(--snowflake-blue);
+      padding: clamp(0.75rem, min(0.956vw, 1.700vh), 55px) clamp(0.85rem, min(1.333vw, 2.370vh), 77px);
+      font-size: clamp(13px, min(1.111vw, 1.975vh), 64px); color: var(--mid-blue); line-height: 1.45; }
+    .verb b { color: var(--midnight); }
+
+    /* ─── Slide 6: when to use each (table) ─────── */
+    .use-table { display: grid; grid-template-columns: 1.05fr 1.45fr 1fr 1.05fr;
+      gap: 1px; background: rgba(41,181,232,0.18);
+      border: 1px solid rgba(41,181,232,0.18); border-radius: 10px; overflow: hidden; }
+    .ut-head { background: var(--mid-blue); color: #FFFFFF;
+      font-size: clamp(12px, min(0.972vw, 1.728vh), 56px); font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      padding: clamp(0.6rem, min(0.787vw, 1.400vh), 45px) clamp(0.75rem, min(1.200vw, 2.133vh), 69px); }
+    .ut-cell { background: var(--surface); color: var(--medium-gray);
+      font-size: clamp(13px, min(1.042vw, 1.852vh), 60px); line-height: 1.5;
+      padding: clamp(0.8rem, min(1.012vw, 1.800vh), 58px) clamp(0.75rem, min(1.200vw, 2.133vh), 69px); }
+    .ut-cell.name { color: var(--midnight); font-weight: 700; }
+    .ut-cell.name span { display: block; margin-top: 0.3rem;
+      font-weight: 600; font-size: clamp(12px, min(0.903vw, 1.605vh), 52px); color: var(--mid-blue); }
+
+    /* Slide 9 tags name the element, so they run to two lines on the longer
+       two. Reserve both lines rather than letting each card set its own height,
+       or the three quote lines start at different baselines. */
+    #s9 .card-tag { min-height: calc(2 * clamp(12px, min(0.903vw, 1.605vh), 52px) * 1.3); }
+
+    /* ─── Slide 8: field FAQ ────────────────────── */
+    .faq-grid { display: grid; grid-template-columns: 1fr 1fr;
+      gap: clamp(0.8rem, min(1.444vw, 2.568vh), 83px); align-content: start; }
+    .faq { background: var(--surface-card); border-radius: 10px;
+      border: 1px solid rgba(41,181,232,0.12); border-left: 3px solid var(--snowflake-blue);
+      padding: clamp(0.9rem, min(1.125vw, 2.000vh), 65px) clamp(0.9rem, min(1.389vw, 2.469vh), 80px); }
+    .faq-q { font-size: clamp(13px, min(1.181vw, 2.099vh), 68px); font-weight: 700;
+      color: var(--midnight); line-height: 1.35; margin-bottom: 0.45rem; }
+    .faq-a { font-size: clamp(13px, min(1.042vw, 1.852vh), 60px); color: var(--medium-gray); line-height: 1.5; }
+    .faq-a b { color: var(--mid-blue); }
+
+    /* ─── Entrance animation ────────────────────── */
+    @keyframes fadeUp { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:none; } }
+    .slide.active .a1 { animation: fadeUp .55s      ease both; }
+    .slide.active .a2 { animation: fadeUp .55s .1s  ease both; }
+    .slide.active .a3 { animation: fadeUp .55s .2s  ease both; }
+    .slide.active .a4 { animation: fadeUp .55s .3s  ease both; }
+    .slide.active .a5 { animation: fadeUp .55s .4s  ease both; }
+
+    /* ─── Narrow / portrait safety ──────────────── */
+    @media (max-width: 900px) {
+      .content-slide { overflow-y: auto; }
+      .grid-3, .ask-grid, .faq-grid { grid-template-columns: 1fr; }
+      .flow { flex-direction: column; }
+      .flow-connector { display: none; }
+      .use-table { grid-template-columns: 1fr; }
+      .chips { min-height: 0; }
+    }
+  
+    /* Dark stat band (deck-guide section 3) */
+    .stat-band { display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: clamp(0.75rem, min(1.500vw, 2.667vh), 86px);
+      padding: clamp(1.25rem, min(1.462vw, 2.600vh), 84px) clamp(1.5rem, min(2.222vw, 3.951vh), 128px);
+      background: linear-gradient(135deg, var(--midnight), var(--mid-blue)); border-radius: 12px; }
+    .stat-band.three { grid-template-columns: repeat(3, 1fr); }
+    .stat-num { font-size: clamp(32px, min(3.889vw, 6.914vh), 224px); font-weight: 800; color: var(--snowflake-blue); line-height: 1; margin-bottom: 0.5rem; }
+    .stat-label { font-size: clamp(13px, min(1.111vw, 1.975vh), 64px); color: rgba(255,255,255,0.82); line-height: 1.4; }
+    .note { font-size: clamp(12px, min(0.972vw, 1.728vh), 56px); color: var(--medium-gray); margin-top: clamp(0.8rem, min(1.012vw, 1.800vh), 58px); }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(0.8rem, min(1.500vw, 2.667vh), 86px); align-content: start;
+      margin-top: clamp(1rem, min(1.350vw, 2.400vh), 78px); }
+    .today { background: var(--surface-card); border-radius: 10px; border: 1px solid rgba(91,91,91,0.18);
+      border-left: 3px solid var(--medium-gray);
+      padding: clamp(0.9rem, min(1.125vw, 2.000vh), 65px) clamp(0.9rem, min(1.389vw, 2.469vh), 80px); }
+    .today .faq-q { color: var(--medium-gray); }
+    #s8 .use-table { grid-template-columns: 1.3fr 1fr 1fr 1.7fr; }
+    #s4 .flow-step, #s9 .flow-step { min-height: calc(5 * clamp(12px, min(1.042vw, 1.852vh), 60px) * 1.5 + 4rem); }
+    @media (max-width: 900px) { .stat-band, .stat-band.three, .two-col { grid-template-columns: 1fr; } }
+  #s2 .content-slide { width: calc(100% / 1.18); height: calc(100% / 1.18); transform: scale(1.18); transform-origin: top left; }
+#s3 .content-slide { width: calc(100% / 1.2); height: calc(100% / 1.2); transform: scale(1.2); transform-origin: top left; }
+#s4 .content-slide { width: calc(100% / 1.2); height: calc(100% / 1.2); transform: scale(1.2); transform-origin: top left; }
+#s5 .content-slide { width: calc(100% / 1.2); height: calc(100% / 1.2); transform: scale(1.2); transform-origin: top left; }
+#s6 .content-slide { width: calc(100% / 1.2); height: calc(100% / 1.2); transform: scale(1.2); transform-origin: top left; }
+#s7 .content-slide { width: calc(100% / 1.2); height: calc(100% / 1.2); transform: scale(1.2); transform-origin: top left; }
+#s8 .content-slide { width: calc(100% / 1.1); height: calc(100% / 1.1); transform: scale(1.1); transform-origin: top left; }
+#s9 .content-slide { width: calc(100% / 1.2); height: calc(100% / 1.2); transform: scale(1.2); transform-origin: top left; }
+#s10 .content-slide { width: calc(100% / 1.2); height: calc(100% / 1.2); transform: scale(1.2); transform-origin: top left; }
+@media (max-width: 900px) { .content-slide { transform: none !important; width: 100% !important; height: 100% !important; } }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <section class="slide active" id="s1">
+    <div class="cover">
+      <div class="cover-mark a1"><svg viewBox="0 0 28 28" fill="#29B5E8" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Snowflake">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="m27 12.094-3.3 1.908 3.3 1.902a1.739 1.739 0 1 1-1.737 3.012l-5.911-3.412a1.718 1.718 0 0 1-.79-.993 1.7 1.7 0 0 1-.078-.565c.004-.137.024-.274.06-.411a1.75 1.75 0 0 1 .806-1.045l5.909-3.408a1.737 1.737 0 0 1 2.373.638A1.73 1.73 0 0 1 27 12.093Zm-3.125 9.246-5.906-3.406a1.708 1.708 0 0 0-1.007-.228 1.735 1.735 0 0 0-1.608 1.734v6.82a1.739 1.739 0 1 0 3.477 0v-3.815l3.307 1.909a1.734 1.734 0 0 0 2.374-.634 1.744 1.744 0 0 0-.637-2.38Zm-6.816-6.672-2.456 2.453a.486.486 0 0 1-.308.13H13.574a.495.495 0 0 1-.308-.13l-2.456-2.453a.492.492 0 0 1-.127-.306V13.64c0-.1.056-.239.127-.31l2.454-2.452a.492.492 0 0 1 .308-.128H14.295c.1 0 .237.056.308.128l2.456 2.453c.07.07.127.209.127.31v.722a.501.501 0 0 1-.127.306Zm-1.963-.68a.517.517 0 0 0-.131-.31l-.71-.709a.5.5 0 0 0-.309-.129h-.028a.494.494 0 0 0-.306.13l-.71.708a.51.51 0 0 0-.125.31v.028c0 .099.054.236.124.306l.711.71c.07.071.207.13.306.13h.028a.504.504 0 0 0 .308-.13l.711-.71a.5.5 0 0 0 .13-.306v-.028ZM3.993 6.656l5.909 3.41c.318.183.67.256 1.008.228a1.74 1.74 0 0 0 1.609-1.736v-6.82a1.739 1.739 0 0 0-3.477 0v3.816l-3.31-1.912a1.74 1.74 0 0 0-1.74 3.014Zm12.97 3.638a1.72 1.72 0 0 0 1.006-.228l5.906-3.41a1.742 1.742 0 0 0 .637-2.378 1.738 1.738 0 0 0-2.374-.636L18.83 5.555V1.736a1.738 1.738 0 0 0-3.476 0v6.821a1.737 1.737 0 0 0 1.608 1.736Zm-6.053 7.412a1.708 1.708 0 0 0-1.008.228l-5.91 3.406a1.745 1.745 0 0 0-.635 2.38 1.738 1.738 0 0 0 2.373.634l3.31-1.909v3.816a1.737 1.737 0 1 0 3.477 0V19.44a1.734 1.734 0 0 0-1.607-1.734Zm-1.602-3.195c.058-.185.082-.376.078-.565a1.733 1.733 0 0 0-.872-1.456L2.61 9.082a1.736 1.736 0 0 0-2.374.638 1.733 1.733 0 0 0 .636 2.373l3.3 1.909L.87 15.904a1.739 1.739 0 1 0 1.738 3.012l5.905-3.412c.4-.228.67-.588.795-.993Z"/>
+        </svg><span>UNIQUE x Snowflake</span></div>
+      <h1 class="cover-title a2">BLACK FRIDAY,<br /><span class="accent">2:00 AM</span></h1>
+      <p class="cover-subtitle a3">The 72 hours that make UNIQUE's year - seen as they happen, steady at the peak, and measured the morning after.</p>
+      <p class="cover-meta a4">Live demo &nbsp;&middot;&nbsp; Synthetic data shaped like UNIQUE &nbsp;&middot;&nbsp; Behavior, not a benchmark</p>
+    </div>
+  </section>
+
+  <section class="slide" id="s2">
+    <div class="content-slide">
+      <h2 class="slide-title a1">What You <span class="accent">Told Us</span></h2>
+      <p class="slide-subtitle a1">Six pains from discovery. Black Friday is when all of them hit at once.</p>
+      <div class="faq-grid">
+        <div class="faq a2"><div class="faq-q">"Netezza is at capacity."</div><div class="faq-a">SQL Server marts were built as a workaround, so every new question means another copy of the data.</div></div>
+        <div class="faq a2"><div class="faq-q">"We had a business-impacting outage."</div><div class="faq-a">Four weeks ago. Recovery depended on people, not the platform.</div></div>
+        <div class="faq a3"><div class="faq-q">"500 Power BI users, and it slows down when they all log in."</div><div class="faq-a">Concurrency peaks exactly when the business most needs answers.</div></div>
+        <div class="faq a3"><div class="faq-q">"Our clickstream JSON is unusable."</div><div class="faq-a">Web and app behavior is there, but analysts cannot query it without engineering work first.</div></div>
+        <div class="faq a4"><div class="faq-q">"We only see yesterday."</div><div class="faq-a">Overnight batch means decisions on the busiest night are made on last night's numbers.</div></div>
+        <div class="faq a4"><div class="faq-q">"A competitor's breach is in the news."</div><div class="faq-a">Opening data up to more people only works if access is provably controlled.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="s3">
+    <div class="content-slide">
+      <h2 class="slide-title a1">At 2:00 AM, <span class="accent">Three Things Break</span></h2>
+      <p class="slide-subtitle a1">The doorbusters go live and traffic hits 19 times a normal hour. Here is what the team is up against.</p>
+      <div class="ask-grid">
+        <div class="ask-card a2"><div class="ask-who">The dashboards</div><div class="ask-q">"Why is the report still loading?" - 500 people open it in the same minute.</div><div class="ask-num">Slow</div><div class="ask-src">Capacity sized for an average night</div></div>
+        <div class="ask-card a3"><div class="ask-who">The numbers</div><div class="ask-q">"Are the doorbusters selling?" - the latest batch ran before the event started.</div><div class="ask-num">Yesterday's</div><div class="ask-src">Overnight batch pipeline</div></div>
+        <div class="ask-card a4"><div class="ask-who">The promotions</div><div class="ask-q">"Did they make money?" - marketing and finance each have a different answer on Monday.</div><div class="ask-num">Unknown</div><div class="ask-src">Separate marts, separate logic</div></div>
+      </div>
+      <div class="punch a5">The night that makes the year is the night the platform is <span class="accent">least able to help</span>.</div>
+    </div>
+  </section>
+
+  <section class="slide" id="s4">
+    <div class="content-slide">
+      <h2 class="slide-title a1">From Overnight Copies to <span class="accent">One Governed Platform</span></h2>
+      <p class="slide-subtitle a1">Same sources, same Power BI users. What changes is everything in between.</p>
+      <div class="flow">
+        <div class="flow-step lead a2"><div class="flow-order">LAND</div><div class="flow-name">Files arrive as they are</div><div class="flow-desc">Orders, POS, and raw clickstream JSON land from your Azure storage. No schema needed up front.</div></div>
+        <div class="flow-connector a2">&rarr;</div>
+        <div class="flow-step a3"><div class="flow-order">REFINE</div><div class="flow-name">Pipelines declared in SQL</div><div class="flow-desc">Dynamic tables keep clicks, sales, and Customer 360 current - hourly all year, minutes for the event.</div></div>
+        <div class="flow-connector a3">&rarr;</div>
+        <div class="flow-step a4"><div class="flow-order">SERVE</div><div class="flow-name">Compute that follows demand</div><div class="flow-desc">BI on its own warehouse, scaling 1 to 3 clusters; pipelines isolated on another.</div></div>
+        <div class="flow-connector a4">&rarr;</div>
+        <div class="flow-step a5"><div class="flow-order">USE</div><div class="flow-name">Power BI, apps, and AI</div><div class="flow-desc">One set of masking and row rules applies to every tool, including natural-language questions.</div></div>
+      </div>
+      <div class="punch a5">Marts become views and the batch window becomes a setting - <span class="accent">one copy of the truth</span>.</div>
+    </div>
+  </section>
+
+  <section class="slide" id="s5">
+    <div class="content-slide">
+      <h2 class="slide-title a1">See Black Friday <span class="accent">As It Lands</span></h2>
+      <p class="slide-subtitle a1">Raw web and app events, queried with SQL the analysts already know - including a late vendor file with a field nobody planned for.</p>
+      <div class="stat-band three a2">
+        <div><div class="stat-num">4.7M</div><div class="stat-label">raw JSON events from about 960,000 shopping sessions, queried in place</div></div>
+        <div><div class="stat-num">19x</div><div class="stat-label">peak-hour traffic on Black Friday - about 46,000 events vs 2,400 on a normal hour</div></div>
+        <div><div class="stat-num">1 in 3</div><div class="stat-label">mobile checkouts hit a payment error at the 2 AM peak - about 4,800 lost that week</div></div>
+      </div>
+      <div class="verb-row">
+        <div class="verb a3"><b>Clicks join orders:</b> every purchase event carries its order number, so a failed checkout becomes a lost-revenue number, not a hunch.</div>
+        <div class="verb a4"><b>A late vendor file</b> with a field nobody planned for loads in one statement and is queryable immediately - no schema change, no ticket.</div>
+      </div>
+      <div class="punch a5">Your clickstream stops being an engineering project and becomes <span class="accent">a question anyone can ask</span>.</div>
+    </div>
+  </section>
+
+  <section class="slide" id="s6">
+    <div class="content-slide">
+      <h2 class="slide-title a1">Live Numbers, <span class="accent">Not Last Night's</span></h2>
+      <p class="slide-subtitle a1">Choose freshness per business moment - and pay for peak freshness only on peak days.</p>
+      <div class="stat-band three a2">
+        <div><div class="stat-num">10 s</div><div class="stat-label">war-room view: orders landing, refreshed every ten seconds</div></div>
+        <div><div class="stat-num">1 min</div><div class="stat-label">full analytics pipeline in peak mode - one line to switch on for the weekend</div></div>
+        <div><div class="stat-num">1 hr</div><div class="stat-label">the rest of the year - one line to switch back on Tuesday</div></div>
+      </div>
+      <div class="verb-row">
+        <div class="verb a3"><b>No re-engineering:</b> the same pipeline runs at a different freshness. No new cluster, no new tool.</div>
+        <div class="verb a4"><b>Decisions at 2 AM</b> are made on what is selling right now, not on a batch that ran before the doors opened.</div>
+      </div>
+      <div class="punch a5">Freshness becomes a business decision per weekend, <span class="accent">not an architecture project</span>.</div>
+    </div>
+  </section>
+
+  <section class="slide" id="s7">
+    <div class="content-slide">
+      <h2 class="slide-title a1">The Peak <span class="accent">Doesn't Knock It Over</span></h2>
+      <p class="slide-subtitle a1">32 analysts hitting the Black Friday dashboards at once, on the smallest warehouse size.</p>
+      <div class="stat-band a2">
+        <div><div class="stat-num">1 &rarr; 3</div><div class="stat-label">clusters, added automatically and released when the rush ends</div></div>
+        <div><div class="stat-num">~50/s</div><div class="stat-label">queries answered - about 3,000 in one minute</div></div>
+        <div><div class="stat-num">0</div><div class="stat-label">errors and zero queued queries during the burst</div></div>
+        <div><div class="stat-num">414 ms</div><div class="stat-label">median response; 846 ms at the 95th percentile</div></div>
+      </div>
+      <div class="verb-row">
+        <div class="verb a3"><b>Pipelines run on their own warehouse,</b> so the analysts' rush and the data loads never compete.</div>
+        <div class="verb a4"><b>A hard credit limit</b> on the warehouses means peak capacity cannot turn into a runaway bill. Billing is per second.</div>
+      </div>
+      <p class="note a5">Measured in the demo on synthetic data. The POC is where this is proven at UNIQUE's volumes.</p>
+      <div class="punch a5">Size for an average night and <span class="accent">still win the busiest one</span>.</div>
+    </div>
+  </section>
+
+  <section class="slide" id="s8">
+    <div class="content-slide">
+      <h2 class="slide-title a1">Did the Promotions Pay? <span class="accent">Known on Monday</span></h2>
+      <p class="slide-subtitle a1">Black Friday week 2026: $21.8M revenue, up 41% on 2025. One governed answer for marketing and finance.</p>
+      <div class="use-table a2">
+        <div class="ut-head">Campaign</div><div class="ut-head">Avg discount</div><div class="ut-head">Gross margin</div><div class="ut-head">What it bought</div>
+        <div class="ut-cell name">Doorbusters<span>Black Friday to Sunday</span></div><div class="ut-cell">50%</div><div class="ut-cell">10%</div><div class="ut-cell">Volume - most revenue, least margin per dollar</div>
+        <div class="ut-cell name">Cyber Monday<span>Online deals</span></div><div class="ut-cell">33%</div><div class="ut-cell">33%</div><div class="ut-cell">Balanced volume and margin</div>
+        <div class="ut-cell name">Early access<span>Loyalty, Thanksgiving</span></div><div class="ut-cell">20%</div><div class="ut-cell">44%</div><div class="ut-cell">Margin - from the customers who come anyway</div>
+        <div class="ut-cell name">Full price<span>Regular trading</span></div><div class="ut-cell">5%</div><div class="ut-cell">53%</div><div class="ut-cell">The baseline</div>
+      </div>
+      <div class="punch a5">Safe to hand to 500 people: emails masked for marketing, <span class="accent">Europe sees only Europe</span> - in every tool.</div>
+    </div>
+  </section>
+
+  <section class="slide" id="s9">
+    <div class="content-slide">
+      <h2 class="slide-title a1">Prove It on <span class="accent">Your Black Friday</span></h2>
+      <p class="slide-subtitle a1">A POC with Accenture that replays last year's Black Friday week, against success criteria we write together.</p>
+      <div class="flow">
+        <div class="flow-step lead a2"><div class="flow-order">STEP 1</div><div class="flow-name">Replay the week</div><div class="flow-desc">Load last year's Black Friday orders and clickstream from your Azure region, including the Netezza history.</div></div>
+        <div class="flow-connector a2">&rarr;</div>
+        <div class="flow-step a3"><div class="flow-order">STEP 2</div><div class="flow-name">Repoint Power BI</div><div class="flow-desc">Your existing reports on Snowflake, so users judge it with the tool they already use.</div></div>
+        <div class="flow-connector a3">&rarr;</div>
+        <div class="flow-step a4"><div class="flow-order">STEP 3</div><div class="flow-name">Run the 2 AM peak</div><div class="flow-desc">500 concurrent users at peak-hour volume, with freshness in minutes.</div></div>
+        <div class="flow-connector a4">&rarr;</div>
+        <div class="flow-step a5"><div class="flow-order">STEP 4</div><div class="flow-name">Security review</div><div class="flow-desc">Masking, row access, and audit validated by your security team before go-live.</div></div>
+      </div>
+      <div class="verb-row">
+        <div class="verb a5"><b>What you leave with:</b> measured results on your own data, a sizing estimate for next November, and a migration plan for the Netezza and SQL Server workloads.</div>
+      </div>
+      <div class="punch a5">Success is written by you: for example, <span class="accent">peak-hour dashboards under X seconds</span> for 500 users.</div>
+    </div>
+  </section>
+
+  <section class="slide" id="s10">
+    <div class="content-slide">
+      <h2 class="slide-title a1">Three Things to <span class="accent">Remember</span></h2>
+      <p class="slide-subtitle a1">If nothing else sticks from today, these should.</p>
+      <div class="grid-3">
+        <div class="card a2"><div class="card-tag">The peak</div><div class="card-name">"Capacity follows the rush, then lets go."</div><div class="card-desc">Clusters grow with Black Friday demand and shrink after it, billed per second and capped by a hard credit limit.</div></div>
+        <div class="card a3"><div class="card-tag">The numbers</div><div class="card-name">"Decide at 2 AM on live data."</div><div class="card-desc">Seconds for the war room, minutes for the full pipeline on event weekends, hourly the rest of the year.</div></div>
+        <div class="card a4"><div class="card-tag">The outcome</div><div class="card-name">"Know on Monday what paid."</div><div class="card-desc">One governed answer on promotion margin, safe to share with 500 people and the AI assistant alike.</div></div>
+      </div>
+      <div class="verb-row">
+        <div class="verb a5"><b>Our question for you:</b> what would you need to see on your own Black Friday week to be confident before next November?</div>
+      </div>
+      <div class="punch a5">Black Friday becomes a busy night, <span class="accent">not an IT risk</span>.</div>
+      <p class="note a5">Next step: agree POC scope and success criteria with Accenture, then schedule the replay of last year's Black Friday week.</p>
+    </div>
+  </section>
+
+</div>
+
+<div class="slide-frame"></div>
+<button class="nav-btn nav-prev hidden" id="btn-prev" aria-label="Previous slide">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+</button>
+<button class="nav-btn nav-next" id="btn-next" aria-label="Next slide">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+</button>
+<div class="dots" id="dots">
+  <button class="dot active" data-index="0" aria-label="Slide 1"></button>
+  <button class="dot" data-index="1" aria-label="Slide 2"></button>
+  <button class="dot" data-index="2" aria-label="Slide 3"></button>
+  <button class="dot" data-index="3" aria-label="Slide 4"></button>
+  <button class="dot" data-index="4" aria-label="Slide 5"></button>
+  <button class="dot" data-index="5" aria-label="Slide 6"></button>
+  <button class="dot" data-index="6" aria-label="Slide 7"></button>
+  <button class="dot" data-index="7" aria-label="Slide 8"></button>
+  <button class="dot" data-index="8" aria-label="Slide 9"></button>
+  <button class="dot" data-index="9" aria-label="Slide 10"></button>
+</div>
+<div class="slide-num"><span id="slide-num">1</span> / 10</div>
+<button class="fs-btn" id="fs-btn" aria-label="Toggle fullscreen">
+  <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+</button>
+
+<script>
+  const slides  = Array.from(document.querySelectorAll('.slide'));
+  const dots    = Array.from(document.querySelectorAll('.dot'));
+  const btnPrev = document.getElementById('btn-prev');
+  const btnNext = document.getElementById('btn-next');
+  let current = 0;
+
+  function goTo(n) {
+    if (n < 0 || n >= slides.length) return;
+    slides[current].classList.remove('active');
+    dots[current].classList.remove('active');
+    current = n;
+    slides[current].classList.add('active');
+    dots[current].classList.add('active');
+    document.getElementById('slide-num').textContent = current + 1;
+    btnPrev.classList.toggle('hidden', current === 0);
+    btnNext.classList.toggle('hidden', current === slides.length - 1);
+  }
+
+  btnPrev.addEventListener('click', () => goTo(current - 1));
+  btnNext.addEventListener('click', () => goTo(current + 1));
+  dots.forEach((d, i) => d.addEventListener('click', () => goTo(i)));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') { e.preventDefault(); goTo(current + 1); }
+    if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')                    { e.preventDefault(); goTo(current - 1); }
+    if (e.key === 'Home') { e.preventDefault(); goTo(0); }
+    if (e.key === 'End')  { e.preventDefault(); goTo(slides.length - 1); }
+  });
+
+  let tx = 0;
+  document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, {passive:true});
+  document.addEventListener('touchend',  e => {
+    const dx = e.changedTouches[0].clientX - tx;
+    if (Math.abs(dx) > 50) goTo(current + (dx < 0 ? 1 : -1));
+  }, {passive:true});
+
+  goTo(0);
+
+  const fsBtn = document.getElementById('fs-btn');
+  fsBtn.addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  });
+</script>
+</body>
+</html>
