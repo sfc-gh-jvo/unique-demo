@@ -22,7 +22,7 @@ st.caption("Next Retail phase one: one governed customer view for personalizatio
 seg = q("""SELECT SEGMENT, COUNT(*) CUSTOMERS, ROUND(SUM(SPEND_USD)) REVENUE,
            ROUND(AVG(BOND_LOYALTY_PROPENSITY),2) LOYALTY_PROPENSITY
            FROM UNIQUE_DB.MARKETING.DT_CUSTOMER_360 GROUP BY 1 ORDER BY 3 DESC""")
-tab0, tab1, tab2, tab3, tab4, tab5 = st.tabs(["Overview", "Segments", "Campaigns", "Voice of customer", "Ask your data", "Live ingestion"])
+tab0, tab1, tab2, tab3, tab4, tab5 = st.tabs(["Overview", "Marketing Segment", "Campaigns", "Voice of customer", "Ask your data", "Live ingestion"])
 
 
 @st.fragment(run_every="10s")
@@ -142,11 +142,11 @@ with tab0:
     now, last = yr.loc["2026"], yr.loc["2025"]
     peak = hourly[hourly.BF_YEAR == "2026"].nlargest(1, "ORDERS").iloc[0]
     c = st.columns(4)
-    c[0].metric("BF week revenue 2026 (USD M)", f"{now.REVENUE_USD/1e6:,.1f}", f"{now.REVENUE_USD/last.REVENUE_USD-1:+.0%} vs 2025")
-    c[1].metric("BF week orders", f"{int(now.ORDERS):,}", f"{now.ORDERS/last.ORDERS-1:+.0%} vs 2025")
+    c[0].metric("Black Friday week revenue 2026 (USD M)", f"{now.REVENUE_USD/1e6:,.1f}", f"{now.REVENUE_USD/last.REVENUE_USD-1:+.0%} vs 2025")
+    c[1].metric("Black Friday week orders", f"{int(now.ORDERS):,}", f"{now.ORDERS/last.ORDERS-1:+.0%} vs 2025")
     c[2].metric("Peak hour orders", f"{int(peak.ORDERS):,}", f"{peak.EVENT_DAY} {int(peak.HOUR_OF_EVENT) % 24:02d}:00", delta_color="off")
     m_now, m_last = now.MARGIN_USD/now.REVENUE_USD, last.MARGIN_USD/last.REVENUE_USD
-    c[3].metric("BF week margin", f"{m_now:.1%}", f"{(m_now-m_last)*100:+.1f} pts vs 2025")
+    c[3].metric("Black Friday week margin", f"{m_now:.1%}", f"{(m_now-m_last)*100:+.1f} pts vs 2025")
 
     # Orders per hour: 2026 as the hero, 2025 as a faded baseline, event days shaded, peaks called out
     days = pd.DataFrame({"START": [0, 24, 48, 72, 96], "END": [24, 48, 72, 96, 120],
@@ -175,17 +175,28 @@ with tab0:
     roi = q("""SELECT CAMPAIGN, ORDERS, REVENUE_USD::FLOAT REVENUE_USD, DISCOUNT_USD::FLOAT DISCOUNT_USD,
                MARGIN_USD::FLOAT MARGIN_USD, MARGIN_PCT::FLOAT MARGIN_PCT, AVG_DISCOUNT_PCT::FLOAT AVG_DISCOUNT_PCT
                FROM UNIQUE_DB.MARKETING.V_BF_PROMO_ROI WHERE YR = 2026 ORDER BY MARGIN_PCT""")
+    roi["CAMPAIGN"] = roi.CAMPAIGN.str.replace("BF_", "Black Friday ").str.replace("_", " ")
     left.altair_chart(alt.Chart(roi).mark_bar().encode(
         x=alt.X("MARGIN_PCT:Q", title="Gross margin %", axis=alt.Axis(format="%")), y=alt.Y("CAMPAIGN:N", sort="x", title=None),
         color=alt.condition("datum.MARGIN_PCT < 0", alt.value("#d62728"), alt.value("#29b5e8")),
-        tooltip=["CAMPAIGN", "ORDERS", "AVG_DISCOUNT_PCT", "MARGIN_PCT"]).properties(title="Did the promos pay? Margin by campaign (2026)"),
+        tooltip=[alt.Tooltip("CAMPAIGN", title="Campaign"), alt.Tooltip("ORDERS", title="Orders", format=","),
+                 alt.Tooltip("AVG_DISCOUNT_PCT", title="Avg discount", format=".0%"), alt.Tooltip("MARGIN_PCT", title="Gross margin", format=".1%")]
+        ).properties(title="Promotion Margin by Campaign (2026)"),
         use_container_width=True)
     funnel = q("SELECT HOUR_TS, EVENT_DAY, EVENTS, CART_ADDS, PURCHASES, CART_TO_PURCHASE::FLOAT CART_TO_PURCHASE FROM UNIQUE_DB.MARKETING.V_BF_FUNNEL ORDER BY 1")
     right.altair_chart(alt.Chart(funnel).mark_area(opacity=0.6).encode(
         x=alt.X("HOUR_TS:T", title=None), y=alt.Y("EVENTS:Q", title="Web/app events per hour"),
-        tooltip=["HOUR_TS:T", "EVENT_DAY", "EVENTS", "CART_TO_PURCHASE"]).properties(title="Traffic surge, BF week 2026 (clickstream)"),
+        tooltip=["HOUR_TS:T", "EVENT_DAY", "EVENTS", "CART_TO_PURCHASE"]).properties(title="Traffic surge, Black Friday week 2026 (clickstream)"),
         use_container_width=True)
-    st.dataframe(roi, use_container_width=True, hide_index=True)
+    roi_table = pd.DataFrame({
+        "Campaign": roi.CAMPAIGN,
+        "Orders": roi.ORDERS.map("{:,.0f}".format),
+        "Revenue (USD)": roi.REVENUE_USD.map("${:,.0f}".format),
+        "Discount given (USD)": roi.DISCOUNT_USD.map("${:,.0f}".format),
+        "Gross margin (USD)": roi.MARGIN_USD.map("${:,.0f}".format),
+        "Gross margin %": roi.MARGIN_PCT.map("{:.1%}".format),
+        "Avg discount %": roi.AVG_DISCOUNT_PCT.map("{:.1%}".format)})
+    st.dataframe(roi_table, use_container_width=True, hide_index=True)
 
     live_now()
 
@@ -209,8 +220,13 @@ with tab2:
                 FROM UNIQUE_DB.MARKETING.V_CAMPAIGN_PERFORMANCE GROUP BY 1""")
     camp["CART_TO_PURCHASE"] = (camp.PURCHASES / camp.CART_ADDS).round(3)
     st.dataframe(camp, use_container_width=True, hide_index=True)
-    wk = q("SELECT WEEK, SUM(PURCHASES) PURCHASES FROM UNIQUE_DB.MARKETING.V_CAMPAIGN_PERFORMANCE GROUP BY 1 ORDER BY 1")
-    st.altair_chart(alt.Chart(wk).mark_line().encode(x="WEEK:T", y="PURCHASES:Q"), use_container_width=True)
+    daily = q("""SELECT EVENT_TS::DATE DAY, REPLACE(REPLACE(CAMPAIGN, 'BF_', 'Black Friday '), '_', ' ') CAMPAIGN, COUNT_IF(EVENT_TYPE = 'purchase') PURCHASES
+                 FROM UNIQUE_DB.CORE.DT_CLICKS WHERE CAMPAIGN IS NOT NULL GROUP BY 1, 2 ORDER BY 1""")
+    st.altair_chart(alt.Chart(daily).mark_line(point=True).encode(
+        x=alt.X("DAY:T", title=None), y=alt.Y("PURCHASES:Q", title="Purchases per day"),
+        color=alt.Color("CAMPAIGN:N", title="Campaign"),
+        tooltip=[alt.Tooltip("DAY:T", title="Day"), alt.Tooltip("CAMPAIGN", title="Campaign"), alt.Tooltip("PURCHASES", title="Purchases", format=",")]
+        ).properties(title="Campaign performance: daily purchases by campaign"), use_container_width=True)
 
 with tab3:
     top = q("""SELECT TOPIC, SENTIMENT, COUNT(*) N FROM UNIQUE_DB.AI.V_REVIEW_TOPICS GROUP BY ALL""")
