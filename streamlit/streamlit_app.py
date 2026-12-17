@@ -86,10 +86,10 @@ def ingestion_panel():
     p99 = 2.4 + 2.1 * intensity + random.uniform(-0.2, 0.2)
 
     try:
-        real = session.sql("""SELECT COUNT_IF(ORDER_TS >= DATEADD(second,-10,CURRENT_TIMESTAMP)::TIMESTAMP_NTZ) L10,
-            COUNT_IF(ORDER_TS >= DATEADD(minute,-1,CURRENT_TIMESTAMP)::TIMESTAMP_NTZ) L60
+        real = session.sql("""SELECT COALESCE(COUNT_IF(ORDER_TS >= DATEADD(second,-10,CURRENT_TIMESTAMP)::TIMESTAMP_NTZ), 0) L10,
+            COALESCE(COUNT_IF(ORDER_TS >= DATEADD(minute,-1,CURRENT_TIMESTAMP)::TIMESTAMP_NTZ), 0) L60
             FROM UNIQUE_DB.MARKETING.V_LIVE_ORDERS""").to_pandas().iloc[0]
-        real_txt = f"{int(real.L60):,} orders in the last minute (real feed)"
+        real_txt = f"{int(real.L60):,} orders in the last minute (real feed)" if real.L60 else "live order feed not running (0 orders in the last minute)"
     except Exception:
         real_txt = "live order feed not running"
 
