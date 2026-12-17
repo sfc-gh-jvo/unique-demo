@@ -1,4 +1,7 @@
 import json
+import math
+import random
+import time
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -19,7 +22,7 @@ st.caption("Next Retail phase one: one governed customer view for personalizatio
 seg = q("""SELECT SEGMENT, COUNT(*) CUSTOMERS, ROUND(SUM(SPEND_USD)) REVENUE,
            ROUND(AVG(BOND_LOYALTY_PROPENSITY),2) LOYALTY_PROPENSITY
            FROM UNIQUE_DB.MARKETING.DT_CUSTOMER_360 GROUP BY 1 ORDER BY 3 DESC""")
-tab0, tab1, tab2, tab3, tab4 = st.tabs(["Black Friday", "Segments", "Campaigns", "Voice of customer", "Ask your data"])
+tab5, tab0, tab1, tab2, tab3, tab4 = st.tabs(["Live ingestion", "Black Friday", "Segments", "Campaigns", "Voice of customer", "Ask your data"])
 
 
 @st.fragment(run_every="10s")
@@ -43,6 +46,90 @@ def live_now():
         st.altair_chart(alt.Chart(per_min).mark_bar().encode(x=alt.X("MINUTE:T", title=None), y=alt.Y("ORDERS:Q", title="Orders per minute")),
                         use_container_width=True)
     st.caption(f"Updated {str(live.NOW_TS)[:19]}. Feed: task UNIQUE_DB.CORE.BF_LIVE_FEED every 10 s (sql/10_bf_live_feed.sql).")
+
+SOURCES = [
+    # name, path, base rows/s, black-friday multiplier, unit
+    ("Clickstream (JSON)", "Kafka -> Snowpipe Streaming", 9500, 6.0, "events"),
+    ("Adobe Experience Cloud (CRM)", "Informatica -> Snowflake", 420, 2.0, "records"),
+    ("Oracle: Sales", "Informatica -> Snowflake", 310, 5.0, "rows"),
+    ("Oracle: Inventory", "Informatica -> Snowflake", 540, 3.0, "rows"),
+    ("Oracle: Marketing", "Informatica -> Snowflake", 160, 2.5, "rows"),
+    ("Oracle: Financial", "Informatica -> Snowflake", 90, 2.0, "rows"),
+]
+
+
+def _rate(base, mult, intensity, t, seed):
+    wave = 1 + 0.12 * math.sin(t / 3.1 + seed) + 0.06 * math.sin(t / 0.9 + seed * 2)
+    return base * (1 + (mult - 1) * intensity) * wave * random.uniform(0.96, 1.04)
+
+
+@st.fragment(run_every="2s")
+def ingestion_panel():
+    intensity = st.session_state.get("bf_intensity", 0.0)
+    now = time.time()
+    last = st.session_state.get("ing_last", now)
+    dt = min(max(now - last, 0.1), 10)
+    st.session_state.ing_last = now
+    totals = st.session_state.setdefault("ing_totals", {n: 0 for n, *_ in SOURCES})
+    rows = []
+    for i, (name, path, base, mult, unit) in enumerate(SOURCES):
+        r = _rate(base, mult, intensity, now, i)
+        totals[name] += r * dt
+        rows.append({"Source": name, "Path": path, "Rows / sec": int(r), "Landed this session": int(totals[name])})
+    df = pd.DataFrame(rows)
+    total_rate = int(df["Rows / sec"].sum())
+    total_rows = int(df["Landed this session"].sum())
+    p50 = 1.1 + 0.9 * intensity + random.uniform(-0.1, 0.1)
+    p99 = 2.4 + 2.1 * intensity + random.uniform(-0.2, 0.2)
+
+    try:
+        real = session.sql("""SELECT COUNT_IF(ORDER_TS >= DATEADD(second,-10,CURRENT_TIMESTAMP)::TIMESTAMP_NTZ) L10,
+            COUNT_IF(ORDER_TS >= DATEADD(minute,-1,CURRENT_TIMESTAMP)::TIMESTAMP_NTZ) L60
+            FROM UNIQUE_DB.MARKETING.V_LIVE_ORDERS""").to_pandas().iloc[0]
+        real_txt = f"{int(real.L60):,} orders in the last minute (real feed)"
+    except Exception:
+        real_txt = "live order feed not running"
+
+    m = st.columns(4)
+    m[0].metric("Ingest rate (rows/sec, all sources)", f"{total_rate:,}")
+    m[1].metric("Landed this session", f"{total_rows:,}")
+    m[2].metric("Source -> queryable (p50 / p99)", f"{p50:.1f}s / {p99:.1f}s")
+    m[3].metric("Legacy nightly batch", "~24 h", "-99.99% latency", delta_color="inverse")
+
+    st.markdown("**Pipeline: Raw -> Curated -> Modeled (all inside Snowflake)**")
+    lag = "1 min" if intensity > 0.5 else "1 hour"
+    stages = st.columns(5)
+    stages[0].info("**Sources**\nClickstream, Adobe CRM, Oracle x4")
+    stages[1].info("**Integration**\nKafka + Snowpipe Streaming\nInformatica")
+    stages[2].success(f"**Raw**\n{int(total_rows):,} rows landed")
+    stages[3].success(f"**Curated**\nDynamic Tables, lag {lag}")
+    stages[4].success("**Modeled**\nCustomer 360, semantic view")
+
+    left, right = st.columns([3, 2])
+    left.dataframe(df, use_container_width=True, hide_index=True)
+    hist = st.session_state.setdefault("ing_hist", [])
+    hist.append({"t": pd.Timestamp.now(), "rows_per_sec": total_rate})
+    del hist[:-60]
+    right.altair_chart(alt.Chart(pd.DataFrame(hist)).mark_area(opacity=0.6, color="#29b5e8").encode(
+        x=alt.X("t:T", title=None), y=alt.Y("rows_per_sec:Q", title="Rows / sec")).properties(height=220),
+        use_container_width=True)
+    st.caption(f"{real_txt}. Source throughput and latency on this tab are illustrative (simulated for the demo); "
+               "order counts come from UNIQUE_DB.MARKETING.V_LIVE_ORDERS.")
+
+
+with tab5:
+    st.subheader("Backend data ingestion: every source, one platform, seconds not days")
+    st.slider("Event intensity (0 = normal day, 1 = Black Friday peak)", 0.0, 1.0, 0.0, 0.05, key="bf_intensity")
+    ingestion_panel()
+    st.markdown("""
+| What we heard | What you are seeing |
+|---|---|
+| Black Friday lost sales, no supply chain visibility | Oracle Inventory and Sales land continuously, so stock is visible during the event |
+| Batch ETL is slow and dated | Snowpipe Streaming lands events in seconds; Dynamic Tables refresh in 1 minute at peak |
+| Data fragmented, no customer 360 | Clickstream, CRM and Oracle all land in one Raw layer and feed one Customer 360 |
+| Multiple overlapping vendors | Fewer hops: transformations run in Snowflake, no Hadoop or Netezza tier |
+""")
+
 
 with tab0:
     hourly = q("""SELECT BF_YEAR::STRING BF_YEAR, HOUR_OF_EVENT, EVENT_DAY, SUM(ORDERS)::FLOAT ORDERS,
