@@ -37,6 +37,9 @@ ALTER WAREHOUSE UNIQUE_BI_WH RESUME IF SUSPENDED;     -- pre-warm
 - [ ] Fill in **[customize]** with Alex's and David's exact words from discovery and the TDD.
 - [ ] One real retail **[reference]** from Compass/Glean for the Proof steps. Don't invent one.
 - [ ] Agree the hand-off line with your AE.
+- [ ] Landing file staged (`sql/11_bf_stage_ingest.sql` setup block; already done). Don't load it before the demo.
+- [ ] Confirm the account edition is **Business Critical** (the deck requires it): Snowsight → Admin → Accounts.
+- [ ] Optional: install a free weather listing from Marketplace (Snowsight → Data Products → Marketplace → search "weather"; needs terms acceptance) for a "did weather move store traffic on Black Friday?" beat.
 - **Right after:** `ALTER TASK UNIQUE_DB.CORE.BF_LIVE_FEED SUSPEND;`
 
 Say once, early: *"This runs on synthetic data shaped like UNIQUE. It shows how the platform behaves, not a benchmark. The POC is where we prove it on your data."*
@@ -46,7 +49,7 @@ Say once, early: *"This runs on synthetic data shaped like UNIQUE. It shows how 
 ## 1. Opening — TELL the whole cake (2 min)
 
 **[TELL]**
-> "David, in our deep dive you told me [customize: e.g. *'Black Friday is the weekend we can't get wrong, and the platform is what we worry about.'*]. So I won't give you a product tour. I'll replay one night: **Black Friday, 2:00 AM.** The doorbusters go live and traffic is **17 times** a normal hour. Three things break: the dashboards crawl when 500 people open them, you're steering on last night's batch, and on Monday nobody can say if the promotions made money.
+> "David, in our deep dive you told me [customize: e.g. *'Black Friday is the weekend we can't get wrong, and the platform is what we worry about.'*]. So I won't give you a product tour. I'll replay one night: **Black Friday, 2:00 AM.** The doorbusters go live and traffic is **19 times** a normal hour. Three things break: the dashboards crawl when 500 people open them, you're steering on last night's batch, and on Monday nobody can say if the promotions made money.
 >
 > In the next 25 minutes I'll fix those three, on one platform, and you can push back whenever you like."
 
@@ -70,8 +73,20 @@ FROM UNIQUE_DB.RAW.CLICKSTREAM_RAW GROUP BY ALL ORDER BY EVENTS DESC LIMIT 8;
 ```
 Then Snowsight → `UNIQUE_DB.CORE.DT_CLICKS` → **Graph** tab (the DAG: raw → clicks / sales lines → Customer 360).
 
+**[SHOW] Late file in the landing zone** (`sql/11_bf_stage_ingest.sql`, demo steps 1-4, about 90 s):
+```sql
+LIST @UNIQUE_DB.RAW.LANDING_STAGE/clickstream/;                                   -- the vendor's late Cyber Monday file
+SELECT $1:device.app_build::STRING, $1:event_type::STRING
+FROM @UNIQUE_DB.RAW.LANDING_STAGE/clickstream/mobile_vendor/ LIMIT 5;             -- query it before loading
+COPY INTO UNIQUE_DB.RAW.CLICKSTREAM_RAW (V)
+FROM (SELECT $1 FROM @UNIQUE_DB.RAW.LANDING_STAGE/clickstream/mobile_vendor/) FILE_FORMAT = (TYPE = JSON);
+ALTER DYNAMIC TABLE UNIQUE_DB.CORE.DT_CLICKS REFRESH;
+```
+> *"Monday night the mobile vendor drops a late file into your Azure landing zone, 50,000 Cyber Monday events, and it has a new field, `app_build`. You query it where it sits, load it with one statement, and the pipeline picks it up. Nobody changed a schema and no ticket went to the data team."*
+> (Setup: the file is already staged. Load it only once, live. COPY skips files it has already loaded, so a second run shows 0 rows.)
+
 **[TELL-BACK]**
-> "That's 2.2 million events of raw JSON, queried with plain SQL and no schema up front. On Black Friday the peak hour hit about **107,000 events against 6,000 normally**. The pipeline behind it is three SQL statements that Snowflake keeps up to date. Your SQL Server marts become a declared table, not a nightly job someone looks after."
+> "That's 4.7 million events of raw JSON from almost a million shopping sessions, queried with plain SQL and no schema up front. On Black Friday the peak hour hit about **46,000 events against 2,400 normally**. The pipeline behind it is three SQL statements that Snowflake keeps up to date. Your SQL Server marts become a declared table, not a nightly job someone looks after."
 
 **Check-in:** *"Is that where your team loses time today?"*
 **Hold back:** incremental refresh internals, Snowpipe Streaming, external stages (mention only if asked: *"it lands the same way from your Azure storage"*).
@@ -125,6 +140,21 @@ UNDROP TABLE UNIQUE_DB.MARKETING.CUSTOMER_RFM;  SELECT COUNT(*) FROM UNIQUE_DB.M
 > *"Someone drops a table at 3 AM. One command and it's back. That's your answer to the outage from four weeks ago."*
 
 **Check-in:** *"How does that compare to your last peak night?"*
+
+**[SHOW] Clicks meet transactions: what the old site lost at 2 AM (60 s)**
+```sql
+WITH s AS (
+  SELECT SESSION_ID, IFF(ANY_VALUE(DEVICE_TYPE)='web','web','mobile') DEVICE,
+    BOOLOR_AGG(EVENT_TYPE='begin_checkout') CHECKOUT, BOOLOR_AGG(EVENT_TYPE='checkout_error') ERR,
+    MAX(ORDER_ID) ORDER_ID                                                  -- purchase events carry the real order
+  FROM UNIQUE_DB.CORE.DT_CLICKS
+  WHERE EVENT_TS BETWEEN '2026-11-27 00:00' AND '2026-11-27 03:00' GROUP BY 1)
+SELECT DEVICE, COUNT_IF(CHECKOUT) CHECKOUTS, ROUND(COUNT_IF(ERR)/COUNT_IF(CHECKOUT),2) ERROR_RATE,
+  COUNT_IF(ERR AND ORDER_ID IS NULL) LOST_CHECKOUTS
+FROM s GROUP BY 1;
+```
+> *"Now join the clickstream to the orders. At 2 AM, about **one in three mobile checkouts hit a payment error** against 2% on the web. Across Black Friday week that's about **4,800 checkouts that errored and never became an order**. Your app team and your marketing team can now look at the same number, because clicks and transactions sit in one place."*
+**[ASK]** *"Did you know that was happening last year? How would you have found out?"*
 **Hold back:** scaling policies, query acceleration, cache.
 
 ---
@@ -149,7 +179,16 @@ SELECT REGION, COUNT(*) FROM UNIQUE_DB.MARKETING.V_SALES GROUP BY 1;           -
 ```
 > "Marketing sees `*****@example.com`. Your European manager sees Europe, including in this Black Friday dashboard. The rule is written once and every tool respects it, whether that's Power BI, VS Code or this app. After a breach in the news, that's what lets you open data up instead of locking it down."
 
+**[SHOW] Data you can trust on the busiest night (45 s)** (`sql/11_bf_stage_ingest.sql` step 5):
+```sql
+SELECT SNOWFLAKE.CORE.DUPLICATE_COUNT(SELECT ORDER_ID FROM UNIQUE_DB.CORE.ORDERS)  DUPLICATE_ORDER_IDS,
+       SNOWFLAKE.CORE.NULL_COUNT(SELECT CUSTOMER_ID FROM UNIQUE_DB.CORE.ORDERS)  NULL_CUSTOMER_IDS;   -- 0 / 0
+```
+> *"Duplicate and null checks run on the orders table every time it changes, so on Black Friday, when volumes spike, you know the numbers are clean before Finance quotes them."*
+Then 20 s in Snowsight: **Governance & Security → Trust Center**. *"And this is the security posture of the account itself, scanned continuously."*
+
 **Optional 20 s (AISQL):** App → **Voice of customer**: *"Reviews in French and Japanese, translated and classified with plain SQL functions."*
+**Optional 30 s (Cortex Playground):** Snowsight → **AI & ML → Playground**. Paste one French review, ask *"Summarize the complaint in one English sentence"*. *"Your analysts try a prompt here first, and the same model is one SQL function away."*
 **Hold back:** policy syntax, DMF details, Trust Center (only if security comes up), Snowpark (save it for David's objection).
 
 ---
@@ -214,7 +253,7 @@ SELECT REGION, COUNT(*) FROM UNIQUE_DB.MARKETING.V_SALES GROUP BY 1;           -
 ## 8. Delivery notes (from the deck)
 
 - **Practice.** Run it twice end to end with a timer, ideally once with a teammate or mentor. Coaches can tell who rehearsed.
-- **Energy.** If you aren't excited, they won't be. Slow down on the three big numbers: **17x traffic**, **1 → 3 clusters, 0 errors**, **10% vs 44% margin**.
+- **Energy.** If you aren't excited, they won't be. Slow down on the three big numbers: **19x traffic**, **1 → 3 clusters, 0 errors**, **10% vs 44% margin**.
 - **Stay high-level** until David asks to go deeper. If he asks, go into the weeds; he's technical.
 - **Read the room.** *"Are we on track for what matters most to you?"* / *"You look intrigued. What jumps out?"*
 - **Bring a personal story.** One sentence from your own past about a peak night going wrong makes the story yours.

@@ -26,19 +26,22 @@ tab0, tab1, tab2, tab3, tab4 = st.tabs(["Black Friday", "Segments", "Campaigns",
 def live_now():
     # Reruns only this section every 10 seconds; reads base tables via V_LIVE_ORDERS (no pipeline lag)
     st.subheader("Live now (refreshes every 10 s)")
-    live = session.sql("""SELECT COUNT_IF(ORDER_TS >= DATEADD(second, -10, CURRENT_TIMESTAMP)::TIMESTAMP_NTZ) LAST_10S,
-                                 COUNT_IF(ORDER_TS >= DATEADD(minute, -15, CURRENT_TIMESTAMP)::TIMESTAMP_NTZ) LAST_15M,
+    live = session.sql("""SELECT COALESCE(COUNT_IF(ORDER_TS >= DATEADD(second, -10, CURRENT_TIMESTAMP)::TIMESTAMP_NTZ), 0) LAST_10S,
+                                 COALESCE(COUNT_IF(ORDER_TS >= DATEADD(minute, -15, CURRENT_TIMESTAMP)::TIMESTAMP_NTZ), 0) LAST_15M,
                                  COALESCE(SUM(IFF(ORDER_TS >= DATEADD(minute, -15, CURRENT_TIMESTAMP)::TIMESTAMP_NTZ, NET_REVENUE_USD, 0)), 0)::FLOAT REV_15M,
                                  MAX(ORDER_TS) LAST_ORDER, CURRENT_TIMESTAMP::TIMESTAMP_NTZ NOW_TS
                           FROM UNIQUE_DB.MARKETING.V_LIVE_ORDERS""").to_pandas().iloc[0]
     per_min = session.sql("""SELECT DATE_TRUNC('minute', ORDER_TS) MINUTE, COUNT(*) ORDERS FROM UNIQUE_DB.MARKETING.V_LIVE_ORDERS
                              WHERE ORDER_TS >= DATEADD(minute, -15, CURRENT_TIMESTAMP)::TIMESTAMP_NTZ GROUP BY 1 ORDER BY 1""").to_pandas()
     l = st.columns(4)
-    l[0].metric("Orders, last 10 s", f"{int(live.LAST_10S):,}")
-    l[1].metric("Orders, last 15 min", f"{int(live.LAST_15M):,}")
-    l[2].metric("Revenue, last 15 min (USD)", f"{live.REV_15M:,.0f}")
+    count = lambda v: int(v) if pd.notna(v) else 0  # COUNT_IF returns NULL when the view has no rows
+    l[0].metric("Orders, last 10 s", f"{count(live.LAST_10S):,}")
+    l[1].metric("Orders, last 15 min", f"{count(live.LAST_15M):,}")
+    l[2].metric("Revenue, last 15 min (USD)", f"{live.REV_15M if pd.notna(live.REV_15M) else 0:,.0f}")
     age = (live.NOW_TS - live.LAST_ORDER).total_seconds() if pd.notna(live.LAST_ORDER) else None
     l[3].metric("Latest order", f"{age:.0f} s ago" if age is not None else "none yet")
+    if pd.isna(live.LAST_ORDER):
+        st.info("No live orders in the last hour. Start the feed: ALTER TASK UNIQUE_DB.CORE.BF_LIVE_FEED RESUME;")
     if not per_min.empty:
         st.altair_chart(alt.Chart(per_min).mark_bar().encode(x=alt.X("MINUTE:T", title=None), y=alt.Y("ORDERS:Q", title="Orders per minute")),
                         use_container_width=True)
