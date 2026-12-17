@@ -3,7 +3,7 @@
 Audience: Alex Hernandez (Dir. Digital Marketing) + David Moore (Sr Mgr Data Architect, ex-Databricks) for the demo; Leo Martin (CIO) for the exec readout.
 Built on JVO_DEMO (AWS eu-north-1) in `UNIQUE_DB`. Scripts: `unique_demo/sql/00..09` (09 is the live presenter script). All data is synthetic.
 
-**Storyline: Black Friday.** Black Friday was the customer's big concern: the platform buckles at peak, numbers arrive the next morning, and nobody can say whether the promos paid. Every act now answers "what happens on Black Friday?". Open and close on the Streamlit **Black Friday** tab.
+**Storyline: Black Friday.** Black Friday was the customer's big concern: the platform buckles at peak, numbers arrive the next morning, and nobody can say whether the promos paid. Every act now answers "what happens on Black Friday?". Open and close on the Streamlit **Overview** tab.
 
 ---
 ## 1. Pain points -> Snowflake answer
@@ -44,7 +44,7 @@ Compute isolation: `UNIQUE_ETL_WH` (pipelines) separate from `UNIQUE_BI_WH` (BI,
 
 Roles: switch with `USE ROLE`; always `USE SECONDARY ROLES NONE` before role proofs.
 
-1. **Recap (2 min)** - replay what Alex and David told you in discovery, starting with Black Friday; point at the pain table above. Open the Streamlit **Black Friday** tab: BF week 2026 $21.8M revenue / 78.5K orders, **+41% vs 2025**, peak 5,534 orders/hour at Black Friday 02:00. "This is the night you're worried about."
+1. **Recap (2 min)** - replay what Alex and David told you in discovery, starting with Black Friday; point at the pain table above. Open the Streamlit **Overview** tab: BF week 2026 $21.8M revenue / 78.5K orders, **+41% vs 2025**, peak 5,534 orders/hour at Black Friday 02:00. "This is the night you're worried about."
 2. **Act 1 - Raw JSON in minutes (4 min)** `SELECT V FROM RAW.CLICKSTREAM_RAW LIMIT 5;` then `V:device.type::STRING`. 4.7M events in ~960K sessions (`sql/12_clickstream_sessions.sql`: page view → product views → cart → checkout → purchase, each purchase carrying its real `order_id`). Black Friday peak hour ~46K events vs ~2.4K on a normal hour (19x); at the peaks ~32% of mobile checkouts hit payment errors (vs 2%), ~4,800 BF checkouts lost. No schema, no ETL.
 3. **Act 2 - Pipelines without code + peak mode (7 min)** show `CORE.DT_CLICKS`, `DT_SALES_LINES`, `MARKETING.DT_CUSTOMER_360`; `SHOW DYNAMIC TABLES` -> TARGET_LAG 1 hour, INCREMENTAL. Then run `09_bf_peak_live.sql` steps 1-2: lag to **1 minute** for the event, 500 orders land, `REFRESH`, hit **Refresh live** in the app (verified: 504 orders in last 15 min). "Overnight batch becomes minutes on the night that matters, and back to hourly after (step 4) so you don't pay for it all year." Then `CREATE TABLE ... CLONE` and Time Travel/UNDROP as the outage answer.
    - **10-second live view:** `sql/10_bf_live_feed.sql`. The serverless task `CORE.BF_LIVE_FEED` (`SCHEDULE='10 SECONDS'`) lands about 40 orders every 10 s. The app's "Live now" panel reruns every 10 s (`st.fragment(run_every="10s")`, Streamlit 1.52.2) on `MARKETING.V_LIVE_ORDERS`, which reads the base tables directly. Talk track: "The analytics pipeline is hourly, or 1 minute in peak mode (the Dynamic Table minimum). The war-room view is seconds." `ALTER TASK UNIQUE_DB.CORE.BF_LIVE_FEED RESUME` before the demo and `SUSPEND` after: it costs serverless credits that `UNIQUE_RM` doesn't cover.

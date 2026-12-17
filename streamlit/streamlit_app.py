@@ -11,7 +11,7 @@ st.set_page_config(page_title="UNIQUE Marketing 360", layout="wide")
 session = get_active_session()
 
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=60)
 def q(sql: str) -> pd.DataFrame:
     return session.sql(sql).to_pandas()
 
@@ -22,7 +22,7 @@ st.caption("Next Retail phase one: one governed customer view for personalizatio
 seg = q("""SELECT SEGMENT, COUNT(*) CUSTOMERS, ROUND(SUM(SPEND_USD)) REVENUE,
            ROUND(AVG(BOND_LOYALTY_PROPENSITY),2) LOYALTY_PROPENSITY
            FROM UNIQUE_DB.MARKETING.DT_CUSTOMER_360 GROUP BY 1 ORDER BY 3 DESC""")
-tab0, tab1, tab2, tab3, tab4, tab5 = st.tabs(["Black Friday", "Segments", "Campaigns", "Voice of customer", "Ask your data", "Live ingestion"])
+tab0, tab1, tab2, tab3, tab4, tab5 = st.tabs(["Overview", "Segments", "Campaigns", "Voice of customer", "Ask your data", "Live ingestion"])
 
 
 @st.fragment(run_every="10s")
@@ -148,10 +148,27 @@ with tab0:
     m_now, m_last = now.MARGIN_USD/now.REVENUE_USD, last.MARGIN_USD/last.REVENUE_USD
     c[3].metric("BF week margin", f"{m_now:.1%}", f"{(m_now-m_last)*100:+.1f} pts vs 2025")
 
-    st.altair_chart(alt.Chart(hourly).mark_line().encode(
-        x=alt.X("HOUR_OF_EVENT:Q", title="Hours since Thanksgiving 00:00 (Thu -> Cyber Monday)"),
-        y=alt.Y("ORDERS:Q", title="Orders per hour"), color=alt.Color("BF_YEAR:N", title="Year"),
-        tooltip=["BF_YEAR", "EVENT_DAY", "HOUR_OF_EVENT", "ORDERS"]).properties(title="Orders per hour, Black Friday week"),
+    # Orders per hour: 2026 as the hero, 2025 as a faded baseline, event days shaded, peaks called out
+    days = pd.DataFrame({"START": [0, 24, 48, 72, 96], "END": [24, 48, 72, 96, 120],
+                         "DAY": ["Thanksgiving", "Black Friday", "Saturday", "Sunday", "Cyber Monday"],
+                         "SHADE": [0, 1, 0, 0, 1]})
+    cur, base = hourly[hourly.BF_YEAR == "2026"], hourly[hourly.BF_YEAR == "2025"]
+    peaks = cur.loc[cur[cur.EVENT_DAY.isin(["Black Friday", "Cyber Monday"])].groupby("EVENT_DAY").ORDERS.idxmax()].copy()
+    peaks["LABEL"] = peaks.apply(lambda r: f"{r.EVENT_DAY} {int(r.HOUR_OF_EVENT) % 24:02d}:00 - {int(r.ORDERS):,} orders/h", axis=1)
+    ymax = cur.ORDERS.max() * 1.18
+    x = alt.X("HOUR_OF_EVENT:Q", title=None, scale=alt.Scale(domain=[0, 120]), axis=alt.Axis(values=list(range(0, 121, 12)), labelExpr="datum.value % 24 == 0 ? '00:00' : '12:00'"))
+    y = alt.Y("ORDERS:Q", title="Orders per hour", scale=alt.Scale(domain=[0, ymax]))
+    bands = alt.Chart(days).mark_rect(color="#29b5e8").encode(
+        x="START:Q", x2="END:Q", opacity=alt.Opacity("SHADE:Q", scale=alt.Scale(range=[0.03, 0.13]), legend=None))
+    day_labels = alt.Chart(days).mark_text(dy=-6, fontWeight="bold", color="#11567F").encode(
+        x=alt.X("MID:Q"), y=alt.value(12), text="DAY:N").transform_calculate(MID="(datum.START + datum.END) / 2")
+    last_year = alt.Chart(base).mark_line(strokeDash=[4, 3], color="#9aa5ad", strokeWidth=1.5).encode(x=x, y=y, tooltip=["EVENT_DAY", "ORDERS"])
+    this_year = alt.Chart(cur).mark_area(color="#29b5e8", opacity=0.35, line={"color": "#11567F", "strokeWidth": 2.5}).encode(
+        x=x, y=y, tooltip=["EVENT_DAY", "HOUR_OF_EVENT", "ORDERS"])
+    peak_pts = alt.Chart(peaks).mark_point(filled=True, size=120, color="#11567F").encode(x="HOUR_OF_EVENT:Q", y="ORDERS:Q")
+    peak_txt = alt.Chart(peaks).mark_text(dy=-14, fontWeight="bold", color="#000000").encode(x="HOUR_OF_EVENT:Q", y="ORDERS:Q", text="LABEL:N")
+    st.altair_chart((bands + day_labels + last_year + this_year + peak_pts + peak_txt).properties(
+        height=380, title=f"Orders per hour, Black Friday week: 2026 (solid) vs 2025 (dashed) - peak is {peak.ORDERS / cur.ORDERS.mean():.0f}x the average hour"),
         use_container_width=True)
 
     left, right = st.columns(2)

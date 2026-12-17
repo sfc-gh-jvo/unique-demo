@@ -34,7 +34,7 @@ Three windows, in this order: **Deck** (`deck/index.html`, fullscreen) · **App*
 | 3:30 | **Slide 4** One governed platform | 30 s on Land → Refine → Serve → Use, then *"Let me show you."* | Leave the deck here |
 | 4:00 | **App: Live ingestion** (last tab) | Slider at 0, then drag to 1. Watch the rates and the pipeline lag change | *"Every source lands in one place, in seconds, not overnight."* Say it is **illustrative**: rates are simulated, the order count is real |
 | 6:00 | **Worksheet: Scene 1** | Raw JSON → landing-zone file → `COPY INTO` → DAG | *"4.7 million events, almost a million sessions, no schema up front."* |
-| 9:00 | **App: Black Friday → Live now** + `09` step 1 | Counter ticking every 10 s; switch the pipeline to 1 minute | *"Seconds for the war room, minutes for the pipeline, hourly the rest of the year."* |
+| 9:00 | **App: Overview → Live now** + `09` step 1 | Counter ticking every 10 s; switch the pipeline to 1 minute | *"Seconds for the war room, minutes for the pipeline, hourly the rest of the year."* |
 | 13:00 | **Terminal + warehouse tab: Scene 3** | `bf_load_test.py`, fill the 60 s with the sizing question | *"One to three clusters, 3,000 queries, zero errors - then it lets go."* |
 | 16:00 | **Worksheet: clicks meet orders** | The checkout query: 31% mobile vs 2% web at 2 AM | *"About 4,800 checkouts errored and never became an order."* **[ASK]** *"How would you have found that out last year?"* |
 | 18:00 | **App: "Did the promos pay?"** + masking/EU query | Doorbusters 10% vs early access 44%; then governance in 90 s | *"Doorbusters bought volume, early access bought margin - known on Monday."* |
@@ -58,7 +58,7 @@ ALTER TASK UNIQUE_DB.CORE.BF_LIVE_FEED RESUME;        -- live orders every 10 s 
 ALTER WAREHOUSE UNIQUE_BI_WH RESUME IF SUSPENDED;     -- pre-warm
 ```
 - [ ] VPN on (GlobalProtect). Demo account access needs it.
-- [ ] Tab 1: Streamlit app, **Black Friday** tab: https://app.snowflake.com/SFSEEUROPE/jvo_demo/#/streamlit-apps/UNIQUE_DB.MARKETING.UNIQUE_MARKETING_360. Check that "Live now" ticks.
+- [ ] Tab 1: Streamlit app, **Overview** tab: https://app.snowflake.com/SFSEEUROPE/jvo_demo/#/streamlit-apps/UNIQUE_DB.MARKETING.UNIQUE_MARKETING_360. Check that "Live now" ticks.
 - [ ] Tab 2: worksheet with the grouped SQL blocks below, in order (group your SQL so nobody watches you type).
 - [ ] Tab 3: **Admin → Warehouses → UNIQUE_BI_WH** to watch clusters.
 - [ ] Terminal in `unique_demo/`: `python bf_load_test.py 32 60` (sf_onboarding env).
